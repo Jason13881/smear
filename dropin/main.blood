@@ -257,6 +257,7 @@ priv fn check_early(mut c: Command, format: str) fails { Hand } {
         "srt" | "webvtt" | "ass" => "f c map vn an dn"
         "gif" => "f c ss t to an sn dn loop filter"
         "rawvideo" | "yuv4mpegpipe" => "f c ss t to map an sn dn frames filter pix_fmt"
+        "wav" => "f c ss t to map vn sn dn ar ac b filter compression_level threads fflags flags map_metadata"
         "mp3" => "f c ss t to map vn sn dn ar ac b q filter threads"
         _ => if format == "opus" && out.copies("a") { "f c map vn sn dn movflags" } else { "f c ss t to map vn sn dn ar ac b filter compression_level threads" }
     }
