@@ -47,6 +47,7 @@ pub fn Sheet.bytes(s: Sheet) -> u64 { match s.grain { .Planar => if s.tall { 2 *
 
 /// What is done with every picture.
 pub struct Finish {
+    pub crop: Option<Step> = .None
     pub paper: Paper
     /// The new size.
     pub w: u64
@@ -818,7 +819,7 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
         let n: u64 = 1
         let grabbed = c.inputs[0].asks("f") == "x11grab"
         let kind: Container = if grabbed { .Other } else { container_of(c.inputs[0].name)? }
-        if geometry is .Some(_) && (kind == .Movie || kind == .Matroska || grabbed || many || paper != .Png) { fail hand("the filter needs a single PNG picture as input and output") }
+        if geometry is .Some(node) && (grabbed || many || paper != .Png || ((kind == .Movie || kind == .Matroska) && node.name != "crop")) { fail hand("the filter needs a supported input and a single PNG output") }
         if kind == .Movie || kind == .Matroska {
             if paper == .Webp { fail hand("a picture of a film becomes a WebP file") }
             if !many && most is .None { fail hand("a whole film goes into one picture") }
@@ -830,6 +831,12 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
             what = "film to ${usual}"
             let film = Film.open(c.inputs[0].name, move movie, track, step, others, true)?
             let shown = film.rotation.display(film.sheet)
+            if geometry is .Some(node) {
+                let box = still_crop(node, shown)?
+                to.crop = .Some(box)
+                shown.w = box.w
+                shown.h = box.h
+            }
             // Without a rate ffmpeg keeps the usual distance between pictures, and may repeat or leave out some.
             if f.rate is .None && film.step is .None && most != .Some(1) { fail hand("the pictures of the film come at uneven times") }
             let (x, y) = f.size_for(shown.w, shown.h)?

@@ -90,7 +90,7 @@ priv fn Reader.skip(mut r: Reader) { while r.peek() == ' ' { r.at += 1 } }
 priv fn Reader.wrong(r: Reader) -> Hand { hand("the number '${r.text}' in a filter") }
 
 /// A number in a filter as ffmpeg-utils(1) describes them, as far as they are used for sizes: + - * / and brackets, names, and some functions.
-priv fn value_of(text: str, names: Vec<(str, f64)>) -> f64 fails { Hand } {
+fn value_of(text: str, names: Vec<(str, f64)>) -> f64 fails { Hand } {
     if text.len() > 200 { fail hand("a number in a filter is very long") }
     let r = Reader { text: text.clone(), names: Names { list: names.clone() } }
     let x = r.sum()?
