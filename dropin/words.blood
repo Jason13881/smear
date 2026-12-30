@@ -97,6 +97,7 @@ priv fn words() -> Vec<Word> { [
     Word { name: "tag", shape: .Value, streams: true },
     Word { name: "vtag", shape: .Value, means: "tag", kind: "v" },
     Word { name: "qp", shape: .Value },
+    Word { name: "segment_time", shape: .Value },
     Word { name: "hls_time", shape: .Value },
     Word { name: "hls_list_size", shape: .Value },
     Word { name: "hls_playlist_type", shape: .Value },

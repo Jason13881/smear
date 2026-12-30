@@ -832,3 +832,62 @@ priv fn judge(w: Wish, s: Source, c: Change, g: Goal) fails { Hand } {
     if c.gain is .Some(_) { ask(w, "volume")? }
     if c.norm is .Some(_) { ask(w, "loudnorm")? }
 }
+
+/// The WAV demuxer reads whole packets. The segment muxer starts a new
+/// file at the first packet on or beyond each absolute time, at most once
+/// per packet. Packet lengths measured with ffprobe -show_packets.
+fn wav_segments(mut c: Command, place: str) -> (Batch, Told) needs { std.sys.Fs, dropin.system.Kernel } fails { Hand } {
+    let odd = hand("segment copy needs plain mono or stereo PCM16 WAV and numbered WAV files")
+    if c.inputs.len() != 1 || !is_plain(c.inputs[0].name) || c.outputs[0].take("c", "") != .Some("copy") { fail odd }
+    let .Some(time) = c.outputs[0].take("segment_time", "") else { fail odd }
+    let us = micros_of(time)?
+    let (folder, pattern) = split_path(c.outputs[0].name)
+    if us == 0 || us > 1_000_000_000_000 || folder.contains("%") || ending_of(pattern) != "wav" || c.leftover() is .Some(_) { fail odd }
+    let path = c.inputs[0].name
+    let s = look_at_sound(path, false)?
+    if s.coding != .Wav || s.depth != 16 || s.channels > 2 || s.odd_places || !s.tags.list.is_empty() || s.tags.odd != "" { fail odd }
+    let packet: u64 = match s.rate {
+        8000 => 512,
+        11025 | 12000 | 16000 => 1024,
+        22050 | 24000 | 32000 => 2048,
+        44100 | 48000 => 4096,
+        _ => fail odd
+    }
+    let w = Middle.of(path)?.wav
+    let (fd, _) = open_plain(path)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let size = std.sys.Fs.size(fd) catch { _ => fail odd }
+    if size != w.data_at + w.frames * w.f.frame() || size > 4_000_000_000 || (w.data_at != 44 && w.data_at != 78) { fail odd }
+    let h = piece(fd, 0, w.data_at)?
+    let d = h.view_of()
+    let (plain, _) = resample.new_header(w.f, w.frames, false)
+    if d.len() != w.data_at || std.bytes.load_u32_le(d, 4).to_u64() != size - 8 || !std.bytes.eq(d[8..36], plain[8..36]) || !std.bytes.eq(d[w.data_at - 8..], plain[36..]) { fail odd }
+    if w.data_at == 78 && !std.bytes.eq(d[36..56], b"LIST\x1a\x00\x00\x00INFOISFT\x0e\x00\x00\x00") { fail odd }
+
+    let b = Batch.new(place)?
+    b.only = true
+    let ends: Vec<u64> = []
+    let at: u64 = 0
+    while at < w.frames {
+        let i = ends.len()
+        if i >= 10000 { fail odd }
+        let .Some(leaf) = numbered(pattern, i) else { fail odd }
+        check_apart(path, "$folder$leaf")?
+        // The segment muxer overwrites individual files even with -n.
+        b.add(leaf, "$folder$leaf")?
+        let target = (i + 1) * us * s.rate
+        let span = packet * 1_000_000
+        at = std.num.min(w.frames, std.num.max(at + packet, (target + span - 1) / span * packet))
+        ends.push(at)
+    }
+    at = 0
+    for i in 0..ends.len() {
+        let out = std.sys.Fs.open(b.list[i].1.temp, .ReadWriteCreateTrunc) catch { _ => fail hand("a segment cannot be written") }
+        defer std.sys.Fs.close_quiet(move out)
+        let (head, _) = resample.new_header(w.f, ends[i] - at, false)
+        std.sys.Fs.write_all(out, head) catch { _ => fail hand("a segment cannot be written") }
+        pour(path, w.data_at + at * w.f.frame(), (ends[i] - at) * w.f.frame(), out)?
+        at = ends[i]
+    }
+    (move b, Told { format: "segment", audio: size - w.data_at, until: .Some(w.frames * 1_000_000 / s.rate) })
+}
