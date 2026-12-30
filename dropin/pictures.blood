@@ -45,6 +45,7 @@ pub fn Sheet.bytes(s: Sheet) -> u64 { match s.grain { .Planar => if s.tall { 2 *
 
 /// What is done with every picture.
 pub struct Finish {
+    pub tile: Option<Tile> = .None
     pub paper: Paper
     /// The new size.
     pub w: u64
@@ -786,7 +787,7 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
     if maps.len() > 1 || (maps.len() == 1 && maps[0] != "0:v" && maps[0] != "0:v:0") { fail hand("-map ${maps[0]} for pictures") }
     let most: Option<u64> = if c.outputs[0].take_for("frames", "v") is .Some(n) { .Some(whole_of(n, "the number of pictures")?) } else { .None }
     if most == .Some(0) || (!many && (most ?? 1) != 1) { fail hand("several pictures go into one file") }
-    let f = if c.outputs[0].take_for("filter", "v") is .Some(v) { Filters.read(v)? } else { Filters {} }
+    let (f, tile) = if c.outputs[0].take_for("filter", "v") is .Some(v) { sheet_filters(v)? } else { (Filters {}, Option<Tile>.None) }
     let q = c.outputs[0].take_for("q", "v")
     let part = Span.take(mut c.inputs[0], mut c.outputs[0])?
     let to = Finish { paper, w: 0, h: 0, filter: f.filter }
@@ -808,11 +809,17 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
         let n: u64 = 1
         let grabbed = c.inputs[0].asks("f") == "x11grab"
         let kind: Container = if grabbed { .Other } else { container_of(c.inputs[0].name)? }
+        if tile is .Some(_) && ((kind != .Movie && kind != .Matroska) || many || most != .Some(1) ||
+            part.seek is .Some(_) || part.skip is .Some(_) || part.long is .Some(_) ||
+            (paper == .Jpeg && q is .None) || c.outputs[0].take_all("filter").len() != 1) {
+            fail hand("a sheet needs one whole film and one output picture with explicit JPEG quality")
+        }
         if kind == .Movie || kind == .Matroska {
             if paper == .Webp { fail hand("a picture of a film becomes a WebP file") }
             if !many && most is .None { fail hand("a whole film goes into one picture") }
             if paper == .Jpeg && q is .None && many { fail hand("the quality of many JPEG files follows from a bit rate") }
-            let Opened { movie, input, track, page: ready, number, step, others } = look_at_film(c.inputs[0].name, pulse.m.info, .Some(Request { w, job: if paper == .Png { "png" } else { "jpeg" }, most }))?
+            let limit = if tile is .Some(t) { Option<u64>.Some(t.cols * t.rows) } else { most }
+            let Opened { movie, input, track, page: ready, number, step, others } = look_at_film(c.inputs[0].name, pulse.m.info, .Some(Request { w, job: if paper == .Png { "png" } else { "jpeg" }, most: limit }))?
             if part.seek is .Some(_) && part.skip is .Some(_) { fail hand("-ss is given for the input and for the output") }
             if paper == .Jpeg && q is .None { to.q = 0 }
             if c.leftover() is .Some(z) { fail hand("$z is not used for pictures here") }
@@ -823,18 +830,36 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
             let (x, y) = f.size_for(film.sheet.w, film.sheet.h)
             to.w = x
             to.h = y
-            let wanted = Wanted { from: (part.seek ?? 0) + (part.skip ?? 0), long: part.long, rate: f.rate, most }
+            let wanted = Wanted { from: (part.seek ?? 0) + (part.skip ?? 0), long: part.long, rate: f.rate, most: limit }
+            if tile is .Some(layout) {
+                let t = layout
+                t.fit(film.sheet, to)?
+                to.tile = .Some(t)
+                if film.looks.fields { fail hand("an interlaced contact sheet") }
+            }
             film.check_part(part, mut wanted, false)?
             to.pixel = new_pixel(film.sheet.pixel, film.sheet.w, film.sheet.h, x, y)
             if pulse.m.info {
                 let page = if ready is .Some(p) { p.clone() } else { page_of_film(c.inputs[0].name, film.movie, input.size)? }
                 let from = page.lines[number].clone()
                 let rate = if f.rate is .Some((a, z)) { Rate { n: a, per: z } } else { from.usual }
-                let output = picture_page(from, page.tags, film.sheet, x, y, rate, usual, if paper == .Png { if film.sheet.depth > 8 { "rgb48be" } else { "rgb24" } } else if film.sheet.tall { "yuvj422p" } else { "yuvj420p" }, name)?
+                let report = film.sheet.clone()
+                let (width, height) = (x, y)
+                if to.tile is .Some(t) {
+                    rate.per *= t.cols * t.rows
+                    width = t.w
+                    height = t.h
+                    report.w = t.w
+                    report.h = t.h
+                    from.across = to.pixel[0]
+                    from.down = to.pixel[1]
+                }
+                let output = picture_page(from, page.tags, report, width, height, rate, usual, if paper == .Png { if film.sheet.depth > 8 { "rgb48be" } else { "rgb24" } } else if film.sheet.tall { "yuvj422p" } else { "yuvj420p" }, name)?
                 let map: Vec<str> = [turned_line(0, number, from.codec, usual)]
                 pulse.opening = Speech { inputs: [move page], output: move output, map: move map }.text(pulse.m)
             }
             n = film.make(input, wanted, to, b.folder, "", .None, mut pulse)?
+            if to.tile is .Some(_) { n = 1 }
             if wanted.twice { told.twice = 1 }
             told.until = if f.rate is .Some((a, z)) { .Some(wanted.behind(n) * 1_000_000 * z / a) } else { .Some(wanted.behind(n) * 1_000_000 * (film.step ?? (1, 25)).0 / (film.step ?? (1, 25)).1) }
         } else {
