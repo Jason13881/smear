@@ -172,7 +172,7 @@ priv fn look_at_flac(path: str, fd: std.os.Fd) -> Source needs { std.sys.Fs } fa
     Source { path: path.clone(), coding: .Flac, rate: i.rate, channels: i.channels, depth: i.depth, tags: move tags, kinds: move kinds }
 }
 
-priv fn sound_track(path: str, kinds: Vec<Kind>, mut out: Part) -> u64 fails { Hand } {
+fn sound_track(path: str, kinds: Vec<Kind>, mut out: Part) -> u64 fails { Hand } {
     if out.has("map") {
         let picks = choose(mut out, [kinds.clone()])?
         if picks.len() != 1 || kinds[picks[0].number] != .Audio { fail hand("the output needs one sound track") }
@@ -350,7 +350,9 @@ priv fn decode(s: Source, depth: u64, exact: bool, whole_end: bool, to: str) -> 
                 if form == "f32" { 32 } else { depth }
             }
             .Opus => {
-                let told = answer_of("opus", opus.run(["decode", s.path.clone(), "--format", form.clone(), "-o", to.clone()], std.tasks.Tasks.width()))?
+                let args: Vec<str> = ["decode", s.path.clone(), "--format", form.clone(), "-o", to.clone()]
+                let track: Option<u64> = if s.packets is .Some(_) { .Some(s.track) } else { .None }
+                let told = answer_of("opus", opus.run(args, std.tasks.Tasks.width(), track))?
                 if !told.contains("\"missing_samples\":0,\"bad_packets\":0,\"junk_bytes\":0}") { fail hand("${s.path} is damaged") }
                 if form == "f32" { 32 } else { depth }
             }
@@ -681,9 +683,9 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     // Chapters go into MP3 and MP4, not into WAV, FLAC or raw samples.
     let path = c.inputs[0].name.clone()
     let kind = if format == "wav" && !c.piped { container_of(path)? } else { Container.Other }
-    let mapped_movie = kind == .Movie && c.outputs[0].has("map")
-    let s = if kind == .Matroska || kind == .Transport { packet_sound(c, kind, place, p.m.info)? }
-            else if mapped_movie { read_sound(path, false, mut c.outputs[0])? }
+    let mapped_file = (kind == .Movie || kind == .Matroska) && c.outputs[0].has("map")
+    let s = if kind == .Matroska || kind == .Transport { packet_sound(mut c, kind, place, p.m.info)? }
+            else if mapped_file { read_sound(path, false, mut c.outputs[0])? }
             else { look_at_sound(path, format == "mp3" || format == "ipod" || format == "mp4" || format == "opus")? }
     // Which streams.
     let wide = format == "wav" || format == "mp3" || format == "s16le" || format == "s24le" || format == "f32le"
@@ -692,7 +694,7 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     for k in s.kinds { if k == .Video { film = true } }
     if film && !wide && !c.outputs[0].has("vn") && !c.outputs[0].has("map") { fail hand("the output would get the picture too") }
     if s.tags.cover && format == "mp3" && !c.outputs[0].has("vn") && !c.outputs[0].has("map") { fail hand("the output would get the cover too") }
-    if !mapped_movie {
+    if !mapped_file {
         let shown = s.kinds.clone()
         if wide && !c.outputs[0].has("map") { shown = [k for k in s.kinds if k == .Audio] }
         let mapped = c.outputs[0].has("map")

@@ -170,6 +170,20 @@ def check(tool, root):
                 ff('-i', src, '-map', '0', '-map', '0:a', '-c', 'copy', bad)
                 run(bad, *speech, native=False)
 
+    # Different tones of identical duration catch a decoder that silently
+    # returns the first track. Include video to offset the absolute index.
+    for codec in ('aac', 'libopus'):
+        src = root / f'{codec}-selected.mkv'
+        ff('-f', 'lavfi', '-i', 'testsrc2=s=96x64:r=5:d=2',
+           '-f', 'lavfi', '-i', 'sine=r=48000:d=2:f=330',
+           '-f', 'lavfi', '-i', 'sine=r=48000:d=2:f=900',
+           '-map', '0', '-map', '1', '-map', '2', '-c:v', 'libx264', '-c:a', codec, src)
+        run(src, '-map', '0:a:1', *speech)
+        run(src, '-map', '0:a:0')
+        run(src, *speech, native=False)
+        run(src, '-map', '0:a:2', native=False)
+        run(src, '-map', '0:a', native=False)
+
     # An audio PID can precede the video PID in the program map. Check
     # both the verbose stream numbers and the output of an explicit map.
     first = root / 'audio-first.ts'

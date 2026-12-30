@@ -8,16 +8,16 @@ struct PacketAudio {
     page: Option<Page> = .None
 }
 
-fn packet_sound(c: Command, kind: Container, place: str, info: bool) -> Source needs { std.sys.Env, std.sys.Fs } fails { Hand } {
+fn packet_sound(mut c: Command, kind: Container, place: str, info: bool) -> Source needs { std.sys.Env, std.sys.Fs } fails { Hand } {
     for name in ["ss", "sseof", "to", "t", "filter"] {
         if c.inputs[0].has(name) || c.outputs[0].has(name) { fail hand("only whole sound tracks are extracted here") }
     }
-    let path = c.inputs[0].name
+    let path = c.inputs[0].name.clone()
     let (fd, input) = open_plain(path)?
     defer std.sys.Fs.close_quiet(move fd)
     try {
         if kind == .Transport { return transport_sound(path, fd, input.size, "$place.aac", info)? }
-        matroska_sound(path, fd, info)?
+        matroska_sound(path, fd, info, mut c.outputs[0])?
     } catch {
         mp4.Bad { why } => fail hand(why)
         opus.Bad { why } => fail hand(why)
@@ -62,25 +62,28 @@ fn check_matroska_element(fd: std.os.Fd, at: u64, e: mkv.Element, size: u64) nee
     if body.len() != e.size - 6 || std.hash.crc32(body.view_of()) != std.bytes.load_u32_le(head.view_of(), 2) { fail odd }
 }
 
-priv fn matroska_sound(path: str, fd: std.os.Fd, info: bool) -> Source needs { std.sys.Env, std.sys.Fs } fails { Hand, mp4.Bad, std.sys.IoError, opus.Bad, aac.Refused } {
+priv fn matroska_sound(path: str, fd: std.os.Fd, info: bool, mut out: Part) -> Source needs { std.sys.Env, std.sys.Fs } fails { Hand, mp4.Bad, std.sys.IoError, opus.Bad, aac.Refused } {
     // The strict reader also rejects laces, invisible blocks, mid-track
     // padding, changes of settings and more than one segment.
     let f = mkv.File.read(fd, .Webm, true)?
     let odd = hand("WAV extraction needs one continuous AAC or Opus track")
     if f.incomplete || f.damaged != 0 || f.another ||
-       f.beside || f.chapters || !f.attachments.is_empty() || f.tick != 1_000_000 || f.tracks.len() > 2 { fail odd }
+       f.beside || f.chapters || !f.attachments.is_empty() || f.tick != 1_000_000 { fail odd }
     let kinds: Vec<Kind> = []
-    let audio = f.tracks.len()
+    let video = false
     for i in 0..f.tracks.len() {
         let t = f.tracks[i]
-        if t.number == 0 || (i != 0 && t.number == f.tracks[0].number) || t.packets.is_empty() ||
+        for j in 0..i { if t.number == f.tracks[j].number { fail odd } }
+        if t.number == 0 || t.packets.is_empty() ||
            t.closed != "" || t.front.len != 0 || t.stretch != 1.0 || t.forced || t.drop_front != 0 { fail odd }
-        if t.kind == 2 && audio == f.tracks.len() {
-            audio = i
+        if t.kind == 2 && (t.codec_id == "A_AAC" || t.codec_id == "A_OPUS") {
             kinds.push(.Audio)
-        } else if t.kind == 1 && t.codec_id.starts_with("V_") { kinds.push(.Video) } else { fail odd }
+        } else if !video && t.kind == 1 && t.codec_id.starts_with("V_") {
+            video = true
+            kinds.push(.Video)
+        } else { fail odd }
     }
-    if audio == f.tracks.len() { fail odd }
+    let audio = sound_track(path, kinds, mut out)?
     let t = f.tracks[audio]
     let head = f.head.view_range(t.settings.at, t.settings.at + t.settings.len)
     let packets = PacketAudio { samples: 0 }
