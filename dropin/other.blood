@@ -64,7 +64,7 @@ pub fn find_other(s: Setting) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
 /// FFmpeg 6 and 7 use a different AAC priming convention. In 9.1 the
 /// Matroska reader rounds default durations to the nearest timecode tick.
 @derive(Copy, Eq)
-enum MuxTime { Legacy, Truncate, Nearest }
+enum MuxTime { Legacy, EightZero, Truncate, Nearest }
 
 /// Keep the standalone clock when the installed program cannot be identified.
 fn installed_timing() -> MuxTime needs { std.sys.Env, std.sys.Fs } {
@@ -87,6 +87,9 @@ priv fn timing_at(d: [u8]) -> Option<MuxTime> {
     if std.bytes.starts_with(d, b"libavformat.so.60") || std.bytes.starts_with(d, b"libavformat.60.dylib") ||
        std.bytes.starts_with(d, b"libavformat.so.61") || std.bytes.starts_with(d, b"libavformat.61.dylib") ||
        std.bytes.starts_with(d, b"FFmpeg version 6.") || std.bytes.starts_with(d, b"FFmpeg version 7.") { return .Some(.Legacy) }
+    if std.bytes.starts_with(d, b"FFmpeg version 8.0") || std.bytes.starts_with(d, b"%s version %s\x008.0") {
+        return .Some(.EightZero)
+    }
     if std.bytes.starts_with(d, b"FFmpeg version 9.1\x00") || std.bytes.starts_with(d, b"%s version %s\x009.1\x00") {
         return .Some(.Nearest)
     }
