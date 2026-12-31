@@ -63,11 +63,13 @@ pub fn look_at_film(path: str, told: bool, r: Option<Request>) -> Opened needs {
     Opened { others: m.tracks.len() - 1, movie: move m, input: move input, track: k, number: k }
 }
 
-/// Everything about a film that its headers tell. Only still picture
-/// extraction applies the display matrix; other jobs must refuse it.
-pub fn Film.open(path: str, move m: mp4.Movie, k: u64, told: u64, others: u64, pictures: bool = false) -> Film needs { std.sys.Fs } fails { Hand } {
+@derive(Copy, Eq)
+pub enum Turning { Refuse, Still, Encode }
+
+/// Only opt in when the caller uses the display size and turns the planes.
+pub fn Film.open(path: str, move m: mp4.Movie, k: u64, told: u64, others: u64, turning: Turning = .Refuse) -> Film needs { std.sys.Fs } fails { Hand } {
     let l = lane_of(m, Stream { input: 0, number: k })?
-    let (sheet, looks, rotation) = sheet_of(path, m, k, l.packets[0].pos, pictures) catch {
+    let (sheet, looks, rotation) = sheet_of(path, m, k, l.packets[0].pos, turning) catch {
         mp4.Bad { why } => fail hand("$path: $why")
         Hand { why } => fail hand(why)
     }
@@ -172,15 +174,15 @@ fn Film.first_from(f: Film, want: i64) -> i64 fails { Hand } {
 }
 
 /// What the pictures of a track are like in memory. `place` is where its first packet lies.
-priv fn sheet_of(path: str, m: mp4.Movie, k: u64, place: u64, pictures: bool) -> (Sheet, Looks, Rotation) needs { std.sys.Fs } fails { mp4.Bad, Hand } {
+priv fn sheet_of(path: str, m: mp4.Movie, k: u64, place: u64, turning: Turning) -> (Sheet, Looks, Rotation) needs { std.sys.Fs } fails { mp4.Bad, Hand } {
     let rotation = rotation_of(m, m.tracks[k].track_header, .Track)?
-    if rotation_of(m, m.header, .Movie)? != .Upright || (!pictures && rotation != .Upright) { fail hand("the pictures of $path are turned") }
+    if rotation_of(m, m.header, .Movie)? != .Upright || (turning == .Refuse && rotation != .Upright) { fail hand("the pictures of $path are turned") }
     let (fd, _) = open_plain(path)?
     defer std.sys.Fs.close_quiet(move fd)
     let start = if m.tracks[k].codec == "vp9" { piece(fd, place, 64)?.view_of().to_vec() } else { Vec<u8>.new() }
     let (x, pixel, _) = looks_of_track(m, k, start)?
     let (across, down) = pixel ?? (x.across, x.down)
-    if across != down && across != 0 { fail hand("the pixels of $path are not square") }
+    if across != down && across != 0 && (turning != .Encode || rotation == .Upright || down == 0) { fail hand("the pixels of $path are not square") }
     let space = match x.matrix { 1 => "bt709", 5 => "bt470bg", 6 => "smpte170m", 9 => "bt2020nc", 2 => "unknown", _ => fail hand("$path has colours of the kind ${x.matrix}") }
     let (depth, tall) = x.depth()?
     if rotation != .Upright && (tall || x.fields) { fail hand("the turned pictures of $path are 4:2:2 or interlaced") }

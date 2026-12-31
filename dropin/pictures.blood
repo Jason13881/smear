@@ -828,7 +828,7 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
             if paper == .Jpeg && q is .None { to.q = 0 }
             if c.leftover() is .Some(z) { fail hand("$z is not used for pictures here") }
             what = "film to ${usual}"
-            let film = Film.open(c.inputs[0].name, move movie, track, step, others, true)?
+            let film = Film.open(c.inputs[0].name, move movie, track, step, others, .Still)?
             let shown = film.rotation.display(film.sheet)
             // Without a rate ffmpeg keeps the usual distance between pictures, and may repeat or leave out some.
             if f.rate is .None && film.step is .None && most != .Some(1) { fail hand("the pictures of the film come at uneven times") }
