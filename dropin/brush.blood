@@ -244,7 +244,7 @@ pub struct Chain {
 pub fn Chain.new(w: u64, h: u64, pixel: [u64; 2]) -> Chain { Chain { w, h, pixel } }
 
 /// The new size of the filter scale. Sides below zero follow the other one, and the result is a multiple of that number.
-priv fn sides(w: str, h: str, iw: u64, ih: u64) -> (u64, u64) fails { Hand } {
+fn sides(w: str, h: str, iw: u64, ih: u64) -> (u64, u64) fails { Hand } {
     let (fw, fh) = (iw.to_f64(), ih.to_f64())
     let names: Vec<(str, f64)> = [("iw", fw), ("in_w", fw), ("ih", fh), ("in_h", fh), ("a", fw / fh)]
     let (x, y) = (std.f64.trunc(value_of(w, names)?), std.f64.trunc(value_of(h, names)?))
