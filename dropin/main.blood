@@ -8,10 +8,7 @@ pub fn main() -> u8 {
 /// Whether this program was called by the name `ffprobe` or `smear-probe`, as through a link of that name. Then it takes the command line of ffprobe.
 priv fn is_probe() -> bool needs { std.sys.Env } {
     let .Some(name) = std.os.argv0_bytes() else { return false }
-    let d = name.view_of()
-    let at = d.len()
-    while at > 0 && d[at - 1] != '/' { at -= 1 }
-    std.bytes.eq(d[at..], b"ffprobe") || std.bytes.eq(d[at..], b"smear-probe")
+    dropin.system.is_called(name.view_of(), "ffprobe") || dropin.system.is_called(name.view_of(), "smear-probe")
 }
 
 /// Tell who does the job, as SMEAR_SAY=1 does.
@@ -19,6 +16,8 @@ pub const SAY: str = "-smear_say"
 
 /// `tls` says that this is the program that can open addresses of the kind `https:`.
 pub fn run(move given: Vec<std.bytes.Bytes>, tls: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.tasks.Tasks, dropin.system.Kernel, mp4.Blocks, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Unix, net.Secure } {
+    let part = dropin.system.part()
+    if part is .Some(words) { if words.len() == 7 && words[0] == dropin.system.BROOM { return sweep_later(words) } }
     // Only intercept a complete skill request. A media argument can itself be "--skill".
     if given.len() == 1 || given.len() == 2 {
         let list = given.len() == 1 && std.bytes.eq(given[0].view_of(), b"--skills")
@@ -33,11 +32,38 @@ pub fn run(move given: Vec<std.bytes.Bytes>, tls: bool) -> u8 needs { std.sys.En
     let args: Vec<std.bytes.Bytes> = []
     for a in move given { if a.view_of() == std.bytes.of_str(SAY).view_of() { s.say = true } else { args.push(move a) } }
     if tls && args.len() == 1 && args[0].view_of() == std.bytes.of_str(HELLO).view_of() { return 0 }
-    let r = try prepare(s, args, tls)
+    let r = try prepare(s, args, tls, part)
     match move r {
-        .Ok(x) => watch(s, args, move x)
-        .Err(Hand { why }) => hand_over(s, args, why)
+        .Ok(x) => if part is .Some(words) { finish(s, move x, dropin.system.Note.of(words[1])) } else { watch(s, args, move x) }
+        .Err(Hand { why }) => {
+            if part is .Some(words) {
+                // The first process came past this place, and looks after everything.
+                dropin.system.Note.of(words[1]).write(why)
+                dropin.system.leave(NOT_OURS)
+            }
+            hand_over(s, args, why)
+        }
     }
+}
+
+/// What a second process of this program has to know of the first: the places of the output and of standard input, one in a line. See [[dropin.system.split]].
+priv fn Ready.told(x: Ready) -> str { "${x.place.temp}\n${x.place.folder}\n${x.place.room}\n${x.kept.folder}\n${x.begun}" }
+
+/// The process that cleans up when the others were killed.
+priv fn sweep_later(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, dropin.system.Kernel } {
+    // Only folders that this program named go away, whatever stands in the environment.
+    for i in 3..6u64 { if words[i] != "" && !split_path(words[i]).1.contains("smear-") { return 1 } }
+    if !dropin.system.wait_for_end(words[1]) { return 0 }
+    let place = Place { name: "", temp: "", folder: words[3].clone(), room: words[4].clone() }
+    let kept = Kept { folder: words[5].clone() }
+    // The files of a process that was killed stay open for a moment.
+    for _ in 0..50 {
+        place.sweep()
+        kept.forget()
+        if !(std.sys.Fs.exists(place.folder) ?? false) && !(std.sys.Fs.exists(place.room) ?? false) && !(std.sys.Fs.exists(kept.folder) ?? false) { break }
+        std.sys.Clock.sleep(std.time.millis(100))
+    }
+    0
 }
 
 /// A command that may be for us, before any input was opened.
@@ -57,27 +83,14 @@ priv const NOT_OURS: i32 = 3
 
 /// Does the job in a process of its own and looks after it. Whatever happens there, nothing is left behind, and ffmpeg can still do the whole job in this process.
 priv fn watch(s: Setting, args: Vec<std.bytes.Bytes>, move x: Ready) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.tasks.Tasks, dropin.system.Kernel, mp4.Blocks, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Unix, net.Secure } {
-    let .Some(broom) = dropin.system.Broom.new() else {
+    let .Some(broom) = dropin.system.Broom.new(x.told()) else {
         x.place.sweep()
         x.kept.forget()
         dropin.system.leave(0)
         return 0
     }
     let note = dropin.system.Note.new()
-    let .Some(end) = dropin.system.split() else {
-        let r = try do_it(s, mut x, note)
-        match move r {
-            .Ok(what) => {
-                if s.say { std.sys.Stdio.eprintln("smear: done by smear: $what") }
-                dropin.system.leave(0)
-            }
-            .Err(Hand { why }) => {
-                note.write(why)
-                dropin.system.leave(NOT_OURS)
-            }
-        }
-        return 0
-    }
+    let .Some(end) = dropin.system.split(x.told(), note) else { return finish(s, move x, note) }
     let told = note.read()
     let out = if end == .Status(0) { Option<u64>.Some(0) } else { flowed(x.place) }
     if end == .Status(0) {
@@ -124,11 +137,28 @@ priv fn watch(s: Setting, args: Vec<std.bytes.Bytes>, move x: Ready) -> u8 needs
     hand_over(s, args, told)
 }
 
+/// The part of the child: it does the job and ends.
+priv fn finish(s: Setting, move x: Ready, note: dropin.system.Note) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.tasks.Tasks, dropin.system.Kernel, mp4.Blocks, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Unix, net.Secure } {
+    let r = try do_it(s, mut x, note)
+    match move r {
+        .Ok(what) => {
+            if s.say { std.sys.Stdio.eprintln("smear: done by smear: $what") }
+            dropin.system.leave(0)
+        }
+        .Err(Hand { why }) => {
+            note.write(why)
+            dropin.system.leave(NOT_OURS)
+        }
+    }
+    0
+}
+
 /// What the child notes when bytes begin to go to standard output: from there on nobody can begin anew.
 priv const POURED: str = "poured"
 
 /// Reads the command and refuses what no job can use. Nothing is written yet but empty folders for what comes from standard input or goes to standard output.
-priv fn prepare(s: Setting, args: Vec<std.bytes.Bytes>, tls: bool) -> Ready needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, dropin.system.Kernel } fails { Hand } {
+/// With `part` this is the second process of a job, for which the first has made these places.
+priv fn prepare(s: Setting, args: Vec<std.bytes.Bytes>, tls: bool, part: Option<Vec<str>>) -> Ready needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, dropin.system.Kernel } fails { Hand } {
     if s.wish == .Theirs { fail hand("SMEAR_USE=ffmpeg") }
     // ffmpeg writes a log file when this is set.
     if std.sys.Env.var("FFREPORT") is .Some(_) { fail hand("FFREPORT is set") }
@@ -161,20 +191,25 @@ priv fn prepare(s: Setting, args: Vec<std.bytes.Bytes>, tls: bool) -> Ready need
     }
     let piped = c.inputs.len() == 1 && is_stdin(c.inputs[0].name)
     if piped && format != "wav" && format != "s16le" && format != "flac" && format != "ipod" && format != "null" { fail hand("$format is made of standard input") }
-    let aside = is_stdout(c.outputs[0].name) || (format == "null" && c.outputs[0].name == "/dev/null")
-    let place = if aside {
+    let aside = is_stdout(c.outputs[0].name) || (format == "null" && dropin.system.is_nowhere(c.outputs[0].name))
+    let place = if part is .Some(words) {
+        if words.len() != 7 { fail hand("the first process said something unknown") }
+        begun = std.num.parse_u64(words[6]) ?? begun
+        Place { name: if aside { "-" } else { c.outputs[0].name.clone() }, temp: words[2].clone(), folder: words[3].clone(), room: words[4].clone() }
+    } else if aside {
         // Only what can be written from its first byte to its last goes to standard output, and it goes there when all of it is right.
         if format != "null" && format != "s16le" && format != "s24le" && format != "f32le" && format != "rawvideo" && format != "yuv4mpegpipe" && Script.of_format(format) is .None { fail hand("$format goes to standard output") }
         let folder = hidden_folder("out")?
         Place { name: "-", temp: "$folder/out", folder }
     } else { Place.of(c.outputs[0].name, m.over)? }
-    errdefer place.sweep()
-    if !aside { place.reserve()? }
-    if far { place.room = hidden_folder("far")? }
-    if !aside && !far && c.inputs[0].asks("f") != "x11grab" { for p in c.inputs { check_apart(p.name, c.outputs[0].name)? } }
+    // What the first process made it also removes.
+    errdefer if part is .None { place.sweep() }
+    if part is .None && !aside { place.reserve()? }
+    if part is .None && far { place.room = hidden_folder("far")? }
+    if part is .None && !aside && !far && c.inputs[0].asks("f") != "x11grab" { for p in c.inputs { check_apart(p.name, c.outputs[0].name)? } }
     let kept = Kept {}
     if piped {
-        kept = Kept.new()?
+        kept = if part is .Some(words) { Kept { folder: words[5].clone(), place: dropin.system.place_of_stdin() } } else { Kept.new()? }
         c.called = c.inputs[0].name.clone()
         c.flows = kept.place is .None
         c.inputs[0].name = "${kept.folder}/in"
