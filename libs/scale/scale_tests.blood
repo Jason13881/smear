@@ -224,6 +224,15 @@ test "the same size gives the same picture" {
     }
 }
 
+test "left chroma to centred pairs moves a quarter sample even at the same width" {
+    let s = Scaler.new(.Gray10le, (4, 1), (4, 1), .Bilinear, .Centre, true)?
+    let desk = s.desk()
+    let dst = Vec.zeroed_u8(s.bytes_out())
+    // 0, 256, 512, 768; the rightmost sample repeats past the edge.
+    s.picture([0u8, 0, 0, 1, 0, 2, 0, 3], mut dst, mut desk)?
+    assert dst.view_of() == [64u8, 0, 64, 1, 64, 2, 0, 3]
+}
+
 test "bands and pieces give the same bytes as the whole plane" {
     let d = Dice { v: 8 }
     for i in 0..150 {

@@ -51,6 +51,21 @@ smear -i input.mp4 -vf scale=-2:480 -c:v libx264 -crf 28 -c:a copy small.mp4
 
 `-2` lets the scaler choose an even width that preserves the aspect ratio.
 
+Smear applies a phone clip’s quarter-turn rotation before evaluating the
+scale expression. To save a half-size frame or transform a single RGB PNG,
+use one filter per command.
+
+```sh
+smear -ss 1 -i phone.mp4 -frames:v 1 -vf 'scale=iw/2:-1' half.png
+smear -i frame.png -vf crop=300:200:10:20 cropped.png
+smear -i frame.png -vf transpose=1 turned.png
+smear -i frame.png -vf hflip mirrored.png
+smear -i frame.png -vf pad=800:600:20:20:white bordered.png
+```
+
+The crop and pad examples assume a 640×360 input. Plain grayscale and
+4:4:4 JPEG files can also be converted to PNG, with optional scaling.
+
 ## Convert audio
 
 ```sh

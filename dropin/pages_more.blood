@@ -502,12 +502,15 @@ pub fn page_of_picture(path: str, s: Sheet) -> Page needs { std.sys.Fs } fails {
         p.format = "image2"
         // One picture is shown for 1/25 s.
         p.long = long_text(.Some(40_000), .Some(0), rate_for(size, 40_000))
-        l.codec = "mjpeg (Baseline)"
-        marks = "yuvj420p(pc, bt470bg/unknown/unknown)"
-        // The shape of a pixel is in the first part of a JFIF file.
-        if !std.bytes.eq(d[6..11], b"JFIF\0") || std.bytes.find(d, 0, d.len(), b"\xFF\xC2") < std.bytes.find(d, 0, d.len(), b"\xFF\xDA") { fail hand("the picture is of a kind that is not described here") }
-        l.across = std.bytes.load_u16_be(d, 14).to_u64()
-        l.down = std.bytes.load_u16_be(d, 16).to_u64()
+        if s.grain == .Planar && (!std.bytes.eq(d[6..11], b"JFIF\0") || s.progressive) { fail hand("the picture is of a kind that is not described here") }
+        l.codec = if s.progressive { "mjpeg (Progressive)" } else { "mjpeg (Baseline)" }
+        marks = match s.grain {
+            .Gray => "gray(bt470bg/unknown/unknown)",
+            .Ycc444 => "yuvj444p(pc, bt470bg/unknown/unknown)",
+            _ => "yuvj420p(pc, bt470bg/unknown/unknown)",
+        }
+        l.across = s.pixel[0]
+        l.down = s.pixel[1]
     } else {
         p.format = "webp_pipe"
         l.codec = "webp"
@@ -532,7 +535,8 @@ pub fn picture_page(from: Line, tags: Vec<(str, str)>, s: Sheet, w: u64, h: u64,
     let (a, b) = (from.across * s.w * h, from.down * s.h * w)
     let (across, down) = (from.across, from.down)
     // Without a scaler in between, which also changes the kind of samples, the shape stays as the file tells it, such as 300:300.
-    let plain = w == s.w && h == s.h && (from.codec == codec || (codec == "mjpeg" && from.codec.starts_with("mjpeg")))
+    let gray_jpeg = form == "gray" && from.codec.starts_with("mjpeg")
+    let plain = w == s.w && h == s.h && (gray_jpeg || from.codec == codec || (codec == "mjpeg" && from.codec.starts_with("mjpeg")))
     if a > 0 && b > 0 && !plain {
         let g = mp4.gcd(a, b)
         across = a / g
@@ -541,6 +545,10 @@ pub fn picture_page(from: Line, tags: Vec<(str, str)>, s: Sheet, w: u64, h: u64,
     let none = Looks {}
     let seen = from.seen ?? none
     let colours = Looks { full: .Some(true), primaries: seen.primaries, transfer: seen.transfer, matrix: if codec == "mjpeg" { seen.matrix } else { 0 }, fields: seen.fields }
+    if gray_jpeg {
+        colours.matrix = 5
+        if plain { colours.full = .None }
+    }
     if codec == "mjpeg" && s.grain == .Planar && (from.codec == "webp" || from.codec.starts_with("mjpeg")) { colours.matrix = 5 }
     l.looks = "$form${colours.marks()?}, ${w}x$h${shape_text(w, h, across, down, " [", "]")}"
     l.rate = 200_000
