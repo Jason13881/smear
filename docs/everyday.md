@@ -3,6 +3,25 @@
 [Install smear](../README.md#install) and choose an output path that doesn’t
 already exist. The examples assume an MP4 input with H.264 video and AAC audio.
 
+## Extract audio for speech or editing
+
+```sh
+smear -i recording.webm -vn -ac 1 -ar 16000 speech.wav
+smear -i meeting.mp4 -map 0:a:1 -ac 1 -ar 16000 microphone.wav
+smear -i surround.m4a -ac 2 stereo.wav
+smear -sseof -5 -i input.mp4 -vn tail.wav
+smear -sseof -1 -i input.mp4 -frames:v 1 near-end.png
+```
+
+`0:a:1` selects the second audio stream of the first input. Check its
+language and title with [smear-probe](ffprobe.md). For MP4 or M4A with 5.1
+AAC-LC, request one or two channels for a 16-bit WAV downmix.
+
+Put `-sseof` before `-i` to count back from the presentation end. The final
+example takes the frame one second before the end. Whole-track WAV
+extraction also supports AAC in MKV and MPEG-TS, and Opus in MKV and WebM.
+Seeking in these containers goes to FFmpeg.
+
 ## Trim a clip
 
 ```sh

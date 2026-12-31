@@ -66,7 +66,7 @@ priv fn number_of(d: [u8]) -> u64 {
 }
 
 /// A Matroska or WebM file (RFC 9559). `f` was read before with all its packets.
-pub fn page_of_matroska(name: str, f: mkv.File, fd: std.os.Fd, size: u64, webm_ms: Option<u64> = .None) -> Page needs { std.sys.Fs } fails { Hand } {
+pub fn page_of_matroska(name: str, f: mkv.File, fd: std.os.Fd, size: u64, webm_ms: Option<u64> = .None, audio_skip_ms: u64 = 0) -> Page needs { std.sys.Fs } fails { Hand } {
     let p = Page { format: "matroska,webm", name: name.clone() }
     // The name of the library that wrote the file is the first text behind the title. A text about the encoder replaces it: then the last text moves to its place.
     let own: Vec<Vec<(str, str)>> = [[] for _ in f.tracks]
@@ -185,6 +185,7 @@ pub fn page_of_matroska(name: str, f: mkv.File, fd: std.os.Fd, size: u64, webm_m
         if t.kind == 2 { first = .Some((t.packets[0].place(), t.packets[0].begin())) }
         let delay = ((t.delay + tick / 2) / tick).to_i64()
         let begin = (t.packets[0].begin() + (base ?? 0) - delay) * tick.to_i64() / 1000
+        if t.kind == 2 { begin += audio_skip_ms.to_i64() * 1000 }
         start = .Some(std.num.min(start ?? begin, begin))
     }
     let late = false
@@ -294,7 +295,7 @@ priv fn time_of(d: [u8]) -> Option<(u64, u64)> {
     .Some((t, 9 + d[8].to_u64()))
 }
 
-priv fn opening_of(d: [u8], transport: bool = false) -> Opening fails { Hand } {
+priv fn opening_of(d: [u8], transport: bool = false, audio_first: bool = false) -> Opening fails { Hand } {
     let odd = hand("the first piece of the input is of a rare kind")
     let o = Opening {}
     let (table, picture, sound): (Option<u64>, Option<u64>, Option<u64>) = (.None, .None, .None)
@@ -332,15 +333,18 @@ priv fn opening_of(d: [u8], transport: bool = false) -> Opening fails { Hand } {
                 }
             } else if hls.read_streams(t[..n]) is .Some((program, list)) {
                 if transport {
-                    if program != o.program || list.len() != 2 || list[0].kind != 0x1B || list[1].kind != 0x0F { fail odd }
+                    let audio = if audio_first { 0u64 } else { 1u64 }
+                    let video = 1 - audio
+                    if program != o.program || list.len() != 2 || list[video].kind != 0x1B || list[audio].kind != 0x0F { fail odd }
                     // Only plain H.264 and AAC, with at most an ISO 639 audio language descriptor.
                     if n != 26 && n != 32 { fail odd }
                     if n == 32 {
-                        if t[22] != 10 || t[23] != 4 || t[27] != 0 { fail odd }
-                        o.language = mp4.language(list[1].language)
+                        let desc = 17 + 5 * audio
+                        if t[desc] != 10 || t[desc + 1] != 4 || t[desc + 5] != 0 { fail odd }
+                        o.language = mp4.language(list[audio].language)
                     }
-                    o.video_pid = list[0].pid
-                    o.audio_pid = list[1].pid
+                    o.video_pid = list[video].pid
+                    o.audio_pid = list[audio].pid
                 }
                 for s in list {
                     if s.kind == 0x1B && (picture is .None || (transport && picture == .Some(s.pid))) { picture = .Some(s.pid) }

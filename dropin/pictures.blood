@@ -824,6 +824,12 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
             if !many && most is .None { fail hand("a whole film goes into one picture") }
             if paper == .Jpeg && q is .None && many { fail hand("the quality of many JPEG files follows from a bit rate") }
             let Opened { movie, input, track, page: ready, number, step, others } = look_at_film(c.inputs[0].name, pulse.m.info, .Some(Request { w, job: if paper == .Png { "png" } else { "jpeg" }, most }))?
+            if c.inputs[0].take("sseof", "") is .Some(value) {
+                if kind != .Movie || many || most != .Some(1) || f.rate is .Some(_) { fail hand("-sseof needs one picture from a movie") }
+                let page = page_of_film(c.inputs[0].name, movie, input.size)?
+                part.seek = .Some(seek_from_end(value, page.us)?)
+                ready = .Some(move page)
+            }
             if part.seek is .Some(_) && part.skip is .Some(_) { fail hand("-ss is given for the input and for the output") }
             if paper == .Jpeg && q is .None { to.q = 0 }
             if c.leftover() is .Some(z) { fail hand("$z is not used for pictures here") }
