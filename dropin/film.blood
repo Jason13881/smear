@@ -28,22 +28,38 @@ pub struct Film {
     pub shift: i64
 }
 
-/// The headers of a film, and the number of its one track of pictures. The tables with the packets are not read yet.
+/// With several video tracks, only a single numbered map picks one.
+/// Leave the choice to FFmpeg for commands that do not handle those films.
+fn picture_map(maps: Vec<str>, indexed: bool) -> Option<u64> fails { Hand } {
+    if maps.is_empty() { return .None }
+    if maps.len() != 1 { fail hand("several -map options for pictures") }
+    let s = maps[0]
+    if s == "0:v" || (!indexed && s == "0:v:0") { return .None }
+    if indexed && s.starts_with("0:v:") {
+        let n = whole_of(s[4..], "the video stream in -map")?
+        if s == "0:v:$n" { return .Some(n) }
+    }
+    fail hand("-map $s for pictures")
+}
+
+/// The headers of a film and the number of its chosen track of pictures.
+/// `video` counts video streams only. `track` in the result counts all streams.
 /// `told` says that a text about the input will be wanted.
-pub fn look_at_film(path: str, told: bool, r: Option<Request>) -> Opened needs { std.sys.Fs } fails { Hand } {
+pub fn look_at_film(path: str, told: bool, r: Option<Request>, video: Option<u64> = .None) -> Opened needs { std.sys.Fs } fails { Hand } {
     if container_of(path)? == .Matroska {
+        if (video ?? 0) != 0 { fail hand("video stream selection in Matroska") }
         let x = open_matroska(path, told, r)?
         let _ = Coded.of(x.movie.tracks[0].codec)?
         return x
     }
     let (m, input) = open_movie(path)?
-    let found: Option<u64> = .None
-    for i in 0..m.tracks.len() {
-        if kind_of(m.tracks[i]) != .Video { continue }
-        if found is .Some(_) { fail hand("$path has several tracks of pictures") }
-        found = .Some(i)
-    }
-    let .Some(k) = found else { fail hand("$path has no pictures") }
+    let videos = [i for i in 0..m.tracks.len() if kind_of(m.tracks[i]) == .Video]
+    if videos.is_empty() { fail hand("$path has no pictures") }
+    if videos.len() > 1 && video is .None { fail hand("$path has several tracks of pictures") }
+    let n = video ?? 0
+    if n >= videos.len() { fail hand("$path has no video stream 0:v:$n") }
+    let k = videos[n]
+    if videos.len() > 1 && m.tracks[k].codec != "hevc" { fail hand("the chosen track of pictures is not HEVC") }
     if tags_of_movie(m).cover { fail hand("$path has a cover") }
     check_movie(m, [k], false)?
     let codec = Coded.of(m.tracks[k].codec)?

@@ -793,7 +793,6 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
     if c.outputs[0].take("update", "") is .Some(u) { if u != "1" || many { fail hand("-update $u") } }
     for k in ["an", "sn", "dn"] { let _ = c.outputs[0].take(k, "") }
     let maps = c.outputs[0].take_all("map")
-    if maps.len() > 1 || (maps.len() == 1 && maps[0] != "0:v" && maps[0] != "0:v:0") { fail hand("-map ${maps[0]} for pictures") }
     let most: Option<u64> = if c.outputs[0].take_for("frames", "v") is .Some(n) { .Some(whole_of(n, "the number of pictures")?) } else { .None }
     if most == .Some(0) || (!many && (most ?? 1) != 1) { fail hand("several pictures go into one file") }
     let (f, geometry) = picture_filters(mut c.outputs[0])?
@@ -818,12 +817,13 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
         let n: u64 = 1
         let grabbed = c.inputs[0].asks("f") == "x11grab"
         let kind: Container = if grabbed { .Other } else { container_of(c.inputs[0].name)? }
+        let video = picture_map(maps, paper == .Png && kind == .Movie)?
         if geometry is .Some(_) && (kind == .Movie || kind == .Matroska || grabbed || many || paper != .Png) { fail hand("the filter needs a single PNG picture as input and output") }
         if kind == .Movie || kind == .Matroska {
             if paper == .Webp { fail hand("a picture of a film becomes a WebP file") }
             if !many && most is .None { fail hand("a whole film goes into one picture") }
             if paper == .Jpeg && q is .None && many { fail hand("the quality of many JPEG files follows from a bit rate") }
-            let Opened { movie, input, track, page: ready, number, step, others } = look_at_film(c.inputs[0].name, pulse.m.info, .Some(Request { w, job: if paper == .Png { "png" } else { "jpeg" }, most }))?
+            let Opened { movie, input, track, page: ready, number, step, others } = look_at_film(c.inputs[0].name, pulse.m.info, .Some(Request { w, job: if paper == .Png { "png" } else { "jpeg" }, most }), video)?
             if c.inputs[0].take("sseof", "") is .Some(value) {
                 if kind != .Movie || many || most != .Some(1) || f.rate is .Some(_) { fail hand("-sseof needs one picture from a movie") }
                 let page = page_of_film(c.inputs[0].name, movie, input.size)?
