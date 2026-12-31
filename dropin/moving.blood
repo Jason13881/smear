@@ -114,7 +114,7 @@ pub fn gif_job(mut c: Command, w: Wish, place: str, mut pulse: Pulse) -> Told ne
 
 /// H.264 to H.264 by the package convert, for the one setting of x264 that means the same there: a constant quantiser with the preset ultrafast. The rules give it to ffmpeg unless
 /// the user asks for ours.
-pub fn film_job(mut c: Command, w: Wish, format: str, place: str) -> Told needs { std.sys.Fs, std.tasks.Tasks } fails { Hand } {
+pub fn film_job(mut c: Command, w: Wish, format: str, place: str) -> Told needs { std.sys.Env, std.sys.Fs, std.tasks.Tasks } fails { Hand } {
     if c.inputs.len() != 1 || format != "mp4" { fail hand("a film is made from one input into MP4 only") }
     if c.outputs[0].take_for("c", "v") != .Some("libx264") { fail hand("the pictures would be encoded") }
     let .Some(q) = c.outputs[0].take("qp", "") else { fail hand("libx264 without -qp") }
