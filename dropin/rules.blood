@@ -31,6 +31,7 @@ fn rules() -> Vec<Rule> { [
     Rule { job: "loudnorm", who: .Ours, why: "single-pass normalization for mono or stereo" },
     // Listening.
     Rule { job: "silencedetect", who: .Ours, why: "find silences without looking at every sample" },
+    Rule { job: "silencedetect: vorbis", who: .Theirs, why: "decoder differences can shift silence boundaries" },
     Rule { job: "silencedetect: flac", who: .Theirs, why: "the system decoder is faster for this" },
     // Films.
     Rule { job: "film to hevc: medium", who: .Ours, why: "medium HEVC preset" },

@@ -717,7 +717,11 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
             if g.rate != s.rate || g.channels != s.channels || part.late || part.skip is .Some(_) { fail hand("silencedetect hears the sound before the output changes it") }
             if s.depth == 24 || s.coding == .Ac3 || s.coding == .Dts { fail hand("silencedetect for ${s.coding.name()} with ${s.depth} bits") }
             quiet = .Some(quiet_settings(value)?)
-            ask(w, if s.coding == .Flac { "silencedetect: flac" } else { "silencedetect" })?
+            ask(w, match s.coding {
+                .Flac => "silencedetect: flac"
+                .Vorbis => "silencedetect: vorbis"
+                _ => "silencedetect"
+            })?
         }
         else if name == "volume" && value != "" { change.gain = .Some(factor_of(value)?) }
         else if name == "loudnorm" {
