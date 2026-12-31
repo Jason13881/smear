@@ -69,7 +69,7 @@ fn read_group(mut f: File, mut w: Window, fd: std.os.Fd, e: Element, time: u64) 
         // The block, how long it lasts, what it leans on, what to drop at its end, and room.
         if x.id != 0xA1 && x.id != 0x9B && x.id != 0xFB && x.id != 0x75A2 && x.id != 0xEC { f.beside = true }
         if f.wish == .Webm {
-            // Reproduce the final Opus block's padding and duration. Other groups
+            // Reproduce the final sound block's padding and duration. Other groups
             // can carry references, new codec settings or additions such as alpha.
             if x.id == 0xA1 {
                 if b.at != 0 { return false }
@@ -204,7 +204,13 @@ fn add_block(mut f: File, mut w: Window, fd: std.os.Fd, b: Block) -> bool needs 
         // A single visible packet with no lacing. Only the last block can
         // have a duration or padding that differs from the track default.
         if flags & 0x7F != 0 || at == b.at + b.size || t.drop_end != 0 { return false }
-        if !b.simple && (t.codec != .Opus || b.padding <= 0 || b.padding > 120_000_000 || b.length > 120) { return false }
+        let aac = f.aac_padding && t.codec == .Aac
+        // AAC may end with just a BlockDuration. This is presentation
+        // metadata, not a sample count to discard. In either case it must be last.
+        if aac && t.last_length != 0 { return false }
+        let duration_only = aac && b.timed && b.length > 0 && b.padding == 0
+        if !b.simple && !duration_only && ((t.codec != .Opus && !aac) || b.padding <= 0 || b.padding > 120_000_000) { return false }
+        if !b.simple && b.length > 120 { return false }
     }
     let words = takes_words(f, i)
     if f.wish == .Titles && !words {

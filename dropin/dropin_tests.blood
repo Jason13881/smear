@@ -256,10 +256,13 @@ test "only older FFmpeg versions request a complete final AAC packet" {
 test "filters" {
     let f = Filters.read("fps=10,scale=320:-1:flags=lanczos")?
     assert f.rate == .Some((10, 1))
-    assert f.size_for(1920, 1080) == (320, 180)
-    assert Filters.read("scale=-2:101")?.size_for(320, 180) == (180, 101)
-    assert Filters.read("scale=w=100:h=50")?.size_for(320, 180) == (100, 50)
-    for bad in ["", "fps", "scale=iw/2:-1", "scale=1:2:3:4", "scale=0:0", "scale=-1:-1", "hflip", "fps=1,hflip", "fps=1,fps=2", "scale=10:10:flags=nosuch", "fps=1;scale=1:1", "scale=99999:1"] {
+    assert f.size_for(1920, 1080)? == (320, 180)
+    assert Filters.read("scale=-2:101")?.size_for(320, 180)? == (180, 101)
+    assert Filters.read("scale=w=100:h=50")?.size_for(320, 180)? == (100, 50)
+    assert Filters.read("scale=iw/2:-1")?.size_for(642, 362)? == (321, 181)
+    assert Filters.read("scale=trunc(iw/4)*2:ih/2")?.size_for(642, 362)? == (320, 181)
+    assert Filters.read("scale=0:0")?.size_for(320, 180)? == (320, 180)
+    for bad in ["", "fps", "scale=nosuch/2:-1", "scale=1/0:-1", "scale=1:2:3:4", "scale=-1:-1", "hflip", "fps=1,hflip", "fps=1,fps=2", "scale=10:10:flags=nosuch", "fps=1;scale=1:1", "scale=99999:1"] {
         let r = try Filters.read(bad)
         assert r is .Err(_)
     }
