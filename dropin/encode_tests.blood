@@ -40,7 +40,7 @@ test "a PNG stamp preserves transparent samples and lands on an even point" {
     let chain = Chain.new(32, 24, [1, 1])
     let logo: Vec<u8> = Vec.filled(4 * 4 * 4, 255u8)
     logo[3] = 0
-    let stamp = Stamp.of(4, 4, logo, 4)?
+    let stamp = Stamp.of(4, 4, logo, 4, titles.BT601)?
     let nodes = read_nodes("overlay=11:9")?
     chain.lay(nodes[0], move stamp)?
     let px: Vec<u8> = Vec.filled(32 * 24 * 3 / 2, 16u8)
@@ -52,7 +52,7 @@ test "a PNG stamp preserves transparent samples and lands on an even point" {
     } }
     for text in ["overlay=32:0", "overlay=shortest=1", "overlay=-1:0"] {
         let bad = read_nodes(text)?
-        let extra = Stamp.of(4, 4, logo, 4)?
+        let extra = Stamp.of(4, 4, logo, 4, titles.BT601)?
         let result = try chain.lay(bad[0], move extra)
         assert result is .Err(_)
     }
@@ -104,4 +104,27 @@ test "pad uses the black and white levels of the film" {
         assert c.steps[0].fill[0] == (if full { 0u8 } else { 16u8 })
         assert c.steps[1].fill[0] == (if full { 255u8 } else { 235u8 })
     }
+}
+
+test "the film sets the matrix and range of a green stamp" {
+    let rgb: Vec<u8> = Vec.zeroed_u8(48)
+    for i in 0..16u64 { rgb[3 * i + 1] = 255 }
+    let s = Sheet { w: 32, h: 24, grain: .Planar }
+    for name in ["unknown", "bt470bg", "smpte170m", "bt709"] {
+        s.space = name.clone()
+        for full in [false, true] {
+            s.full = full
+            let p = planes_of(4, 4, rgb, 3, s.paint_space()?)?
+            if name == "bt709" {
+                assert p[0] == (if full { 182u8 } else { 173u8 })
+                assert p[16] == (if full { 30u8 } else { 42u8 })
+            } else {
+                assert p[0] == (if full { 150u8 } else { 145u8 })
+                assert p[16] == (if full { 44u8 } else { 54u8 })
+            }
+        }
+    }
+    s.space = "bt2020nc"
+    let bad = try s.paint_space()
+    assert bad is .Err(_)
 }
