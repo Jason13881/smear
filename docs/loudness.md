@@ -21,6 +21,16 @@ Input: WAV with 16, 24 or 32 bit whole numbers or 32 bit floating point, 1 to 8 
 5. **The limiter** looks 2 s back and 5 ms ahead. The gain starts from full at that place, and what is missing has faded to 2e-9.
 6. **The gain.** The limiter takes some loudness away, so the gain is raised until the result is within 0.03 LU of the target. It stops when less than a quarter of a raise arrives.
 
+## Silence
+
+The drop-in CLI answers `silencedetect` for WAV, MP3, AAC, Opus and Vorbis with one or two channels:
+
+```sh
+smear -i talk.mp3 -af silencedetect=noise=-30dB:d=0.5 -f null -
+```
+
+`noise`, `duration` and `mono` are read by name or by place. WAV with 24 bits, `-ss` or `-t` behind the input and a change of rate or channels go to FFmpeg. FLAC does too, because FFmpeg decodes it faster.
+
 ## Limits
 
 - Only WAV. For other formats ffmpeg has to decode, and then its time counts.
