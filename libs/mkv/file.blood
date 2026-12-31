@@ -157,6 +157,8 @@ pub struct File {
     pub head: std.bytes.Bytes
     /// Which tracks to list: see [[Wish]].
     wish: Wish = .All
+    /// Allow a final AAC DiscardPadding in addition to the strict WebM blocks.
+    aac_padding: bool = false
     room: u64 = mp4.MOST
     laces: Vec<u64> = []
     /// Whether the general information was read.
@@ -203,8 +205,8 @@ fn is_top(id: u64) -> bool {
 }
 
 /// Reads the headers of the open file `fd` and lists its packets.
-pub fn File.read(fd: std.os.Fd, wish: Wish) -> File needs { std.sys.Fs } fails { mp4.Bad, std.sys.IoError } {
-    let f = File { size: std.sys.Fs.size(fd)?, wish, head: std.bytes.Bytes.new() }
+pub fn File.read(fd: std.os.Fd, wish: Wish, aac_padding: bool = false) -> File needs { std.sys.Fs } fails { mp4.Bad, std.sys.IoError } {
+    let f = File { size: std.sys.Fs.size(fd)?, wish, aac_padding, head: std.bytes.Bytes.new() }
     let w = Window.new(f.size)
     if wish == .Webm { w.portion = 131072 }
     let (from, end) = open_segment(mut f, mut w, fd)?

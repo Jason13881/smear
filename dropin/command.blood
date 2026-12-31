@@ -218,8 +218,9 @@ pub fn micros_of(s: str) -> u64 fails { Hand } {
     for p in whole.split(":") {
         if p.len() == 0 || p.len() > 9 { fail wrong }
         let x = std.num.parse_u64(p) catch { _ => fail wrong }
-        // Minutes and seconds behind a colon are below 60 and have at most two digits.
-        if n > 0 && (x > 59 || p.len() > 2) { fail wrong }
+        // In [HH:]MM:SS even the leading minutes are below 60. No signed fields.
+        if colons > 0 && p.starts_with("+") { fail wrong }
+        if (n > 0 || colons == 1) && (x > 59 || p.len() > 2) { fail wrong }
         sum = sum * 60 + x
         n += 1
     }
