@@ -95,3 +95,13 @@ test "a noisy input can use a larger H.264 frame without raising the level of qu
     assert ordinary.level == 31 && ordinary.most == 345600
     assert detailed.level >= 50 && detailed.most == 691200
 }
+
+test "pad uses the black and white levels of the film" {
+    for full in [false, true] {
+        let c = Chain.new(32, 24, [1, 1])
+        c.full = full
+        c.add(read_nodes("pad=40:32:4:4,pad=48:40:4:4:white")?)?
+        assert c.steps[0].fill[0] == (if full { 0u8 } else { 16u8 })
+        assert c.steps[1].fill[0] == (if full { 255u8 } else { 235u8 })
+    }
+}

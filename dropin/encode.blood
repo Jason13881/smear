@@ -240,6 +240,7 @@ pub fn encode_job(mut c: Command, s: Setting, format: str, place: str, mut what:
         if tags.odd != "" || !tags.list.is_empty() || film.looks.placed { fail hand("VP9 needs metadata or chroma positioning that cannot be preserved") }
     }
     let chain = Chain.new(film.sheet.w, film.sheet.h, film.sheet.pixel)
+    chain.full = film.sheet.full
     if nodes.len() == 1 && (nodes[0].name == "drawtext" || nodes[0].name == "subtitles") {
         if part.skip is .Some(_) || size is .Some(_) { fail hand("text with a cut or a resize") }
         chain.caption = .Some(Writing.parse(nodes[0])?)

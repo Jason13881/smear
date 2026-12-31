@@ -234,6 +234,7 @@ pub struct Chain {
     pub w: u64
     pub h: u64
     pub pixel: [u64; 2]
+    pub full: bool = false
     pub stamps: Vec<Stamp> = []
     /// Captions are drawn in display order after the parallel filters.
     pub caption: Option<Writing> = .None
@@ -405,9 +406,8 @@ priv fn Chain.pad(mut c: Chain, n: Node) fails { Hand } {
     names.push(("oh", b.to_f64()))
     names.push(("out_h", b.to_f64()))
     let (x, y) = (frame_at(v[2], names, a.to_f64(), iw)?.to_i64() / 2 * 2, frame_at(v[3], names, b.to_f64(), ih)?.to_i64() / 2 * 2)
-    // As ffmpeg turns them into samples of the narrow range.
-    let fill: [u8; 3] = match (v[4].clone() ?? "black").lower() { "black" | "0x000000" | "#000000" => [16, 128, 128], "white" | "0xffffff" | "#ffffff" => [235, 128, 128], x => fail hand("a frame in the colour $x") }
-    if a != c.w || b != c.h { c.steps.push(Step { deed: .Frame, w: a, h: b, x, y, fill }) }
+    let light: u8 = match (v[4].clone() ?? "black").lower() { "black" | "0x000000" | "#000000" => if c.full { 0 } else { 16 }, "white" | "0xffffff" | "#ffffff" => if c.full { 255 } else { 235 }, x => fail hand("a frame in the colour $x") }
+    if a != c.w || b != c.h { c.steps.push(Step { deed: .Frame, w: a, h: b, x, y, fill: [light, 128, 128] }) }
     c.w = a
     c.h = b
 }
