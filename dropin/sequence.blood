@@ -95,8 +95,15 @@ pub fn sequence_job(mut c: Command, s: Setting, place: str, mut pulse: Pulse) ->
     if a < b || a > 240 * b { fail hand("the picture rate is out of range") }
     let start = whole_of(c.inputs[0].take("start_number", "") ?? "0", "the first number")?
     if c.outputs[0].take_for("c", "v") != .Some("libx264") || c.outputs[0].take("pix_fmt", "") != .Some("yuv420p") { fail hand("a sequence needs libx264 with yuv420p") }
+    let r = read_recipe(mut c.outputs[0], "mp4")?
+    if r.bitrate is .Some(_) || r.gop is .Some(_) || !r.both_ways || !r.high { fail hand("a PNG sequence with other encoder settings than -crf and -preset") }
+    if c.outputs[0].take("movflags", "") is .Some(f) {
+        if f != "faststart" && f != "+faststart" { fail hand("-movflags $f") }
+        pulse.closing = "[mp4 @ 0x0] Starting second pass: moving the moov atom to the beginning of the file\n"
+    }
     if c.leftover() is .Some(x) { fail hand("$x is not used for PNG sequences") }
     ask(s.wish, "PNG sequence to h264")?
+    let (steps, speed) = r.plan(s.wish, rate, 0)?
     if s.wish != .Ours && find_other(s) is .Some(o) { if !has_encoder(o, "libx264") { fail hand("the installed ffmpeg has no libx264") } }
     let files = sequence_files(c.inputs[0].name, start, c.outputs[0].name)?
     let header = first_bytes(files[0], 26)?
@@ -114,9 +121,9 @@ pub fn sequence_job(mut c: Command, s: Setting, place: str, mut pulse: Pulse) ->
         let output = Page { format: "mp4", name: c.outputs[0].name.clone(), lines: [move to] }
         pulse.opening = Speech { inputs: [move input], output: move output, map: [turned_line(0, 0, "png", "h264")] }.text(pulse.m)
     }
-    // The usual H.264 rate adjustment, with two extra steps to keep the size close to libx264 on RGB sequences.
-    let quality = 25.0 + 2.4 * std.f64.log2(a.to_f64() / b.to_f64() / 25.0)
-    let p = Plan { ink: .H264, w, h, rate, quality, speed: 2, pixel: [1, 1], threads: std.tasks.Tasks.width() }
+    // The setting for films, a little higher to keep the size close to libx264 on RGB sequences.
+    let quality = std.num.min(steps + 0.3, 51.0)
+    let p = Plan { ink: .H264, w, h, rate, quality, speed, pixel: [1, 1], threads: std.tasks.Tasks.width() }
     let path = "$place.film"
     if (try std.sys.Fs.stat(path)) is .Ok(_) { fail hand("the work file already exists") }
     let tray = Tray.new(Chain.new(w, h, [1, 1]))
