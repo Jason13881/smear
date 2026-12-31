@@ -836,8 +836,10 @@ priv fn judge(w: Wish, s: Source, c: Change, g: Goal) fails { Hand } {
 /// The WAV demuxer reads whole packets. The segment muxer starts a new
 /// file at the first packet on or beyond each absolute time, at most once
 /// per packet. Packet lengths measured with ffprobe -show_packets.
-fn wav_segments(mut c: Command, place: str) -> (Batch, Told) needs { std.sys.Fs, dropin.system.Kernel } fails { Hand } {
+/// FFmpeg 6 and 7 can read shorter packets and cut elsewhere.
+fn wav_segments(mut c: Command, place: str) -> (Batch, Told) needs { std.sys.Env, std.sys.Fs, dropin.system.Kernel } fails { Hand } {
     let odd = hand("segment copy needs plain mono or stereo PCM16 WAV and numbered WAV files")
+    if older_avformat() { fail hand("the packets of WAV in this FFmpeg") }
     if c.inputs.len() != 1 || !is_plain(c.inputs[0].name) || c.outputs[0].take("c", "") != .Some("copy") { fail odd }
     let .Some(time) = c.outputs[0].take("segment_time", "") else { fail odd }
     let us = micros_of(time)?

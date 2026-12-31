@@ -9,6 +9,11 @@ import wave
 ff = os.getenv("SMEAR_FFMPEG", "ffmpeg")
 
 
+# FFmpeg 6 and 7 read other packets, so there the job must go to them.
+version = subprocess.run([ff, "-version"], check=True, capture_output=True).stdout
+older = version.startswith((b"ffmpeg version 6.", b"ffmpeg version 7."))
+
+
 def run(program, *args):
     return subprocess.run([program, "-loglevel", "error", *args], check=True,
                           env=dict(os.environ, SMEAR_SAY="1"), capture_output=True).stderr
@@ -33,7 +38,7 @@ with tempfile.TemporaryDirectory() as work:
             (folder / "part001.wav").write_bytes(b"old")
             log = run(program, "-n", *args, folder / "part%03d.wav")
             if name == "ours":
-                assert b"done by smear" in log, log
+                assert (b"ffmpeg does it" if older else b"done by smear") in log, log
             outputs.append({p.name: samples(p) for p in sorted(folder.iterdir())})
         assert outputs[0] == outputs[1], rate
         assert b"".join(outputs[1].values()) == samples(src)
