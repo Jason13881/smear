@@ -372,23 +372,11 @@ priv fn pack_movie(film: Film, input: mp4.Input, roll: Roll, r: Recipe, rate: Ra
                 takes.push(move take)
             }
             .Own(_, _, _) => {
-                let (m, i) = open_as_written(sound_file)?
-                let list: Vec<mp4.Packet> = []
-                let walk = mp4.Samples.new(0)
-                while walk.next(m)? is .Some(p) {
-                    told.audio += p.size
-                    list.push(p)
-                }
-                if list.is_empty() { fail hand("the sound is empty") }
-                let t = m.tracks[0]
-                let edits: Vec<mp4.Edit> = []
-                for e in t.edits { edits.push(mp4.Edit { length: mp4.scale(e.length, 1000, m.timescale)?, start: e.start, rate: e.rate }) }
-                end = std.num.max(end, mp4.scale(std.num.max(list[list.len() - 1].dts, 0).to_u64(), 1_000_000, t.timescale)?)
-                let k = film_sound(film)
-                tracks.push(mp4.NewTrack { handler: mp4.AUDIO, timescale: t.timescale, language: if k is .Some(q) { film.movie.tracks[q].language } else { t.language }, entries: entries_as_they_are(m, 0)? })
-                let many = list.len()
-                takes.push(mp4.Take { track: 1, packets: move list, origins: [mp4.Origin { input: 1, until: many }], edits: move edits })
-                inputs.push(move i)
+                let audio = encoded_sound(sound_file, 1000)?
+                told.audio = audio.bytes
+                end = std.num.max(end, audio.until)
+                if film_sound(film) is .Some(k) { audio.track.language = film.movie.tracks[k].language }
+                audio.append(mut tracks, mut takes, mut inputs)
             }
         }
         let new = mp4.Movie.made(tracks)

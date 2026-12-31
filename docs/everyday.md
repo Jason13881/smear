@@ -24,6 +24,24 @@ smear -i input.mp4 -i soundtrack.m4a -map 0:v -map 1:a -c copy paired.mp4
 Use [smear-probe](ffprobe.md) to identify the input streams. When copying,
 make sure the output container supports the codecs you select.
 
+## Encode numbered pictures
+
+```sh
+smear -framerate 25 -i 'frame%04d.png' -c:v libx264 -pix_fmt yuv420p -crf 23 -movflags +faststart movie.mp4
+smear -r 25 -i 'photo%03d.jpg' -c:v libx264 -pix_fmt yuv420p timelapse.mp4
+smear -framerate 25 -i 'frame%04d.png' -i narration.wav -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 64k narrated.mp4
+```
+
+Keep the numbering continuous and the dimensions and pixel format the same
+throughout the sequence. H.264 in this format drops the alpha channel of
+RGBA PNG files. Use `-start_number` before `-i` to choose the first picture.
+An output `-r` that changes the frame rate goes to FFmpeg.
+
+The narration example uses mono PCM at 44.1 or 48 kHz. The two tracks keep
+their own lengths. For stereo, use `-b:a 128k` or `-b:a 192k`. Smear leaves
+`-shortest`, resampling and the default mono AAC bitrate to FFmpeg when
+available. Use `SMEAR_SAY=1` to check which program ran.
+
 ## Save an image or resize a video
 
 ```sh

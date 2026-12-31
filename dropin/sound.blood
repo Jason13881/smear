@@ -77,7 +77,7 @@ pub fn look_at_sound(path: str, whole: bool) -> Source needs { std.sys.Fs } fail
 /// A source whose tags are not carried and which has nothing but sound.
 priv fn plain_source(path: str, coding: Coding, rate: u64, channels: u64) -> Source { Source { path: path.clone(), coding, rate, channels, depth: 32, tags: Tags {}, kinds: [.Audio] } }
 
-priv fn look_at_wav(path: str, fd: std.os.Fd) -> Source needs { std.sys.Fs } fails { Hand } {
+priv fn look_at_wav(path: str, fd: std.os.Fd, exact: bool = false) -> Source needs { std.sys.Fs } fails { Hand } {
     let w = resample.read_wav(fd) catch {
         resample.Bad { why } => fail hand("$path: $why")
         std.sys.IoError { .. } => fail hand("$path cannot be read")
@@ -94,6 +94,8 @@ priv fn look_at_wav(path: str, fd: std.os.Fd) -> Source needs { std.sys.Fs } fai
         let len = std.bytes.load_u32_le(c.view_of(), 4).to_u64()
         let id = std.text.from_utf8_lossy(c.view_of()[0..4])
         if len > size - at - 8 { fail hand("$path is cut off") }
+        // For a soundtrack, do not silently drop a second data chunk or a partial frame.
+        if exact && id == "data" && (at + 8 != w.data_at || len != w.frames * w.f.frame()) { fail hand("$path does not have one complete PCM stream") }
         if id == "LIST" && len >= 4 && c.len() == 12 && std.bytes.eq(c.view_of()[8..12], b"INFO") {
             if len > MOST_TAGS { fail hand("$path has very long notes") }
             tags = tags_of_info(piece(fd, at + 12, len - 4)?)
