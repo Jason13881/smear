@@ -267,7 +267,7 @@ priv fn check_early(mut c: Command, format: str) fails { Hand } {
         if g.name != "filter" || out.has("qp") || makes_film(out, format) || format == "image2" || format == "gif" || format == "rawvideo" || format == "yuv4mpegpipe" { continue }
         let (name, _) = split_at(g.value, "=")
         if name == "loudnorm" && format == "wav" && !is_stdin(c.inputs[0].name) { continue }
-        if name != "volume" && name != "volumedetect" { fail hand("the filter '${g.value}' is not one of ours") }
+        if name != "volume" && name != "volumedetect" && name != "silencedetect" { fail hand("the filter '${g.value}' is not one of ours") }
     }
     let before = "ss t to f safe threads".split(" ")
     let shot = "f framerate video_size draw_mouse".split(" ")

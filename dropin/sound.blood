@@ -703,6 +703,7 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     if part.seek is .Some(at) { if at < s.pictures { fail hand("the start lies in front of the first picture") } }
     let change = Change {}
     let measured = false
+    let quiet: Option<Quiet> = .None
     let from = (part.seek ?? 0) + (part.skip ?? 0)
     change.late = part.skip is .Some(_) && g.rate != s.rate
     let count = if change.late { g.rate } else { s.rate }
@@ -711,6 +712,13 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     if c.outputs[0].take_for("filter", "a") is .Some(f) {
         let (name, value) = split_at(f, "=")
         if format == "null" && f == "volumedetect" { measured = true }
+        else if name == "silencedetect" && format == "null" {
+            // The filter stands in front of changes of the rate and the channels, and sees more than a part that the output takes.
+            if g.rate != s.rate || g.channels != s.channels || part.late || part.skip is .Some(_) { fail hand("silencedetect hears the sound before the output changes it") }
+            if s.depth == 24 || s.coding == .Ac3 || s.coding == .Dts { fail hand("silencedetect for ${s.coding.name()} with ${s.depth} bits") }
+            quiet = .Some(quiet_settings(value)?)
+            ask(w, if s.coding == .Flac { "silencedetect: flac" } else { "silencedetect" })?
+        }
         else if name == "volume" && value != "" { change.gain = .Some(factor_of(value)?) }
         else if name == "loudnorm" {
             if format != "wav" || c.piped || c.flows || g.channels != s.channels || (given_rate && g.rate != NORM_RATE)
@@ -725,7 +733,7 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     }
     // The filter works in floating point, and FLAC takes 24 bits of that.
     if coding == .Flac && change.gain is .Some(_) { g.depth = 24 }
-    if format == "null" && !measured { fail hand("the output is thrown away and nothing is measured") }
+    if format == "null" && !measured && quiet is .None { fail hand("the output is thrown away and nothing is measured") }
     // Sound does not depend on the number of threads.
     for v in [c.outputs[0].take("threads", ""), c.inputs[0].take("threads", "")] { if v is .Some(n) { whole_of(n, "the number of threads")? } }
     // How well.
@@ -774,6 +782,15 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
         let early = if measured { "[Parsed_volumedetect_0 @ 0x0] n_samples: 0\n" } else { "" }
         let map: Vec<str> = [turned_line(0, stream, from.codec, split_at(output.lines[0].codec, " ").0)]
         Speech { inputs: [move page], output: move output, map: move map, front: move front, early, late }.say(p.m)
+    }
+    if quiet is .Some(q) {
+        // WAV is read where it lies. Lossy codings are heard as they are decoded, in floating point.
+        let (text, frames) = if s.coding == .Wav { silences_of(s.path, q, change.from, change.long)? } else {
+            g.depth = s.depth
+            let _ = make_sound(s, change, g, place)?
+            silences_of(place, q, 0, .None)?
+        }
+        return Told { format: "null", more: text, until: .Some(mp4.scale(frames, 1_000_000, g.rate) ?? 0), audio: frames * g.channels * depth / 8 }
     }
     let frames = make_sound(s, change, g, place)?
     if measured {

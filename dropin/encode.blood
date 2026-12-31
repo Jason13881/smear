@@ -5,7 +5,7 @@
 namespace dropin
 
 /// The encoders of ffmpeg that a command may ask for, with the one that stands for them here.
-priv struct Known { name: str, ink: Ink, quality: str, preset: str }
+pub struct Known { name: str, ink: Ink, quality: str, preset: str }
 
 priv fn known(name: str) -> Option<Known> {
     match name {
@@ -21,7 +21,7 @@ priv fn known(name: str) -> Option<Known> {
 priv fn full_name(name: str) -> str { match name { "h264" => "libx264", "hevc" | "h265" => "libx265", "vp9" => "libvpx-vp9", _ => name.clone() } }
 
 /// What the command says about the encoder.
-priv struct Recipe {
+pub struct Recipe {
     known: Known
     /// The options as they were written, for the rules.
     crf: f64
@@ -41,7 +41,7 @@ priv fn decimal_of(s: str, what: str) -> f64 fails { Hand } {
     std.num.parse_f64(s) catch { _ => fail hand("$what is '$s'") }
 }
 
-priv fn read_recipe(mut out: Part, format: str) -> Recipe fails { Hand } {
+pub fn read_recipe(mut out: Part, format: str) -> Recipe fails { Hand } {
     let usual = if format == "webm" { "libvpx-vp9" } else { "libx264" }
     let name = full_name(out.take_for("c", "v") ?? usual)
     let .Some(k) = known(name) else { fail hand("the encoder $name") }
@@ -77,7 +77,7 @@ priv fn read_recipe(mut out: Part, format: str) -> Recipe fails { Hand } {
 }
 
 /// The setting of our encoder that stands for the one that was asked for, and the rule for it.
-priv fn Recipe.plan(r: Recipe, w: Wish, rate: Rate, pixels: u64) -> (f64, u64) fails { Hand } {
+pub fn Recipe.plan(r: Recipe, w: Wish, rate: Rate, pixels: u64) -> (f64, u64) fails { Hand } {
     let name = "film to ${r.known.ink.name()}"
     if r.bitrate is .Some(_) {
         ask(w, "$name, bit rate")?

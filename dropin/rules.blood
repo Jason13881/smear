@@ -29,6 +29,9 @@ fn rules() -> Vec<Rule> { [
     Rule { job: "sample rate", who: .Ours, why: "native sample rate conversion" },
     Rule { job: "volume", who: .Ours, why: "apply a constant gain to PCM samples" },
     Rule { job: "loudnorm", who: .Ours, why: "single-pass normalization for mono or stereo" },
+    // Listening.
+    Rule { job: "silencedetect", who: .Ours, why: "find silences without looking at every sample" },
+    Rule { job: "silencedetect: flac", who: .Theirs, why: "the system decoder is faster for this" },
     // Films.
     Rule { job: "film to hevc: medium", who: .Ours, why: "medium HEVC preset" },
     Rule { job: "film to hevc: other qualities", who: .Theirs, why: "the requested CRF is outside the default HEVC range" },
