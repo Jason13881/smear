@@ -85,6 +85,20 @@ smear -i frame.png -vf pad=800:600:20:20:white bordered.png
 The crop and pad examples assume a 640×360 input. Plain grayscale and
 4:4:4 JPEG files can also be converted to PNG, with optional scaling.
 
+WebP stills can be saved from a film frame, a JPEG or a WebP image:
+
+```sh
+smear -ss 5 -i input.mp4 -frames:v 1 frame.webp
+smear -i photo.jpg photo.webp
+smear -i photo.webp copy.webp
+```
+
+A WebP input is encoded again unless stream copy is requested, which stays
+with FFmpeg. Set `SMEAR_USE=ours` to prefer native lossy encoding when FFmpeg
+is installed; lossless WebP runs natively by default. Unsupported combinations
+such as gray or 4:4:4 JPEGs, rotated JPEGs and animated WebP files stay with
+FFmpeg.
+
 ## Convert audio
 
 ```sh
