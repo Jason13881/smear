@@ -97,6 +97,19 @@ priv fn watch(s: Setting, args: Vec<std.bytes.Bytes>, move x: Ready) -> u8 needs
     let told = note.read()
     let out = if end == .Status(0) { Option<u64>.Some(0) } else { flowed(x.place) }
     if end == .Status(0) {
+        // Only the process the caller started can publish files. In particular,
+        // a worker that outlives SIGKILL on macOS must never rename an output.
+        if x.place.name != "-" {
+            let (kind, what) = split_at(told, "\n")
+            let kept = try x.place.publish(kind)
+            if kept is .Err(Hand { why }) {
+                x.place.sweep()
+                broom.dismiss(true)
+                x.kept.put_back()
+                return hand_over(s, args, why)
+            }
+            if s.say { std.sys.Stdio.eprintln("smear: done by smear: $what") }
+        }
         x.place.sweep()
         x.kept.forget()
         broom.dismiss(false)
@@ -144,8 +157,10 @@ priv fn watch(s: Setting, args: Vec<std.bytes.Bytes>, move x: Ready) -> u8 needs
 priv fn finish(s: Setting, move x: Ready, note: dropin.system.Note) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.tasks.Tasks, dropin.system.Kernel, mp4.Blocks, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Unix, net.Secure } {
     let r = try do_it(s, mut x, note)
     match move r {
-        .Ok(what) => {
-            if s.say { std.sys.Stdio.eprintln("smear: done by smear: $what") }
+        .Ok(done) => {
+            let (what, kind) = move done
+            if x.place.name != "-" { note.write("${kind}\n$what") }
+            else if s.say { std.sys.Stdio.eprintln("smear: done by smear: $what") }
             dropin.system.leave(0)
         }
         .Err(Hand { why }) => {
@@ -222,7 +237,7 @@ priv fn prepare(s: Setting, args: Vec<std.bytes.Bytes>, tls: bool, part: Option<
 }
 
 /// Does the job if it can, and says which one it was. Whatever fails here leaves nothing behind, so ffmpeg can begin anew.
-priv fn do_it(s: Setting, mut x: Ready, note: dropin.system.Note) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.tasks.Tasks, dropin.system.Kernel, mp4.Blocks, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Unix, net.Secure } fails { Hand } {
+priv fn do_it(s: Setting, mut x: Ready, note: dropin.system.Note) -> (str, str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.tasks.Tasks, dropin.system.Kernel, mp4.Blocks, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Unix, net.Secure } fails { Hand } {
     let what = ""
     // Files beside the one that the command names, for jobs that make many.
     let batch: Option<Batch> = .None
@@ -244,7 +259,7 @@ priv fn do_it(s: Setting, mut x: Ready, note: dropin.system.Note) -> str needs {
         let told = done?
         // The one check that keeps an option from being ignored in silence, whatever a job forgot.
         if x.c.leftover() is .Some(y) { fail hand("$y is not used by the job that would do this") }
-        if batch is .Some(b) { b.keep()? }
+        if batch is .Some(b) { b.record(x.place)? }
         if x.place.name == "-" {
             if x.format != "null" && !told.flowed {
                 note.write(POURED)
@@ -254,15 +269,15 @@ priv fn do_it(s: Setting, mut x: Ready, note: dropin.system.Note) -> str needs {
                     fail hand(" $code")
                 }
             }
-        } else if !(if batch is .Some(b) { b.only } else { false }) { x.place.keep()? }
+        }
         told
     }
-    if batch is .Some(b) { b.forget() }
     let told = r?
     if x.m.warnings && !x.c.trailing.is_empty() { std.sys.Stdio.eprintln("Trailing option(s) found in the command: may be ignored.") }
     told.more = "${told.more}${pulse.closing}"
     told.show(x.m, (std.perf.now_ns() - x.begun).to_f64() / 1e9)
-    what
+    let kind = if batch is .Some(b) { if b.only { "batch" } else { "playlist" } } else { "file" }
+    (move what, kind)
 }
 
 /// Output options that belong to one muxer alone. ffmpeg accepts them on
