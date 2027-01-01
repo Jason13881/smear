@@ -861,6 +861,11 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     // input tags may still belong in a LIST before data.
     let clean = format == "wav" && c.outputs[0].has("fflags")
     if clean {
+        // Older FFmpeg can emit one fewer PCM sample after AAC resampling.
+        // Leave the exact WAV size and sample count to that version.
+        if s.coding == .Aac && g.rate != s.rate && older_avformat() {
+            fail hand("bitexact resampled AAC with this FFmpeg")
+        }
         if g.depth != 16 || g.rate > 48000 || c.outputs[0].take("fflags", "") != .Some("+bitexact") ||
            c.outputs[0].take("map_metadata", "") != .Some("-1") ||
            (c.outputs[0].has("flags") && c.outputs[0].take("flags", "a") != .Some("+bitexact")) {

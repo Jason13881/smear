@@ -20,19 +20,21 @@ with tempfile.TemporaryDirectory() as work:
     mux = ["-fflags", "+bitexact"]
     codec = ["-flags:a", "+bitexact"]
     strip = ["-map_metadata", "-1"]
-    for ext in ["wav", "mp4"]:
-        src = root / f"tagged.{ext}"
+    banner = subprocess.check_output([ff, "-version"]).splitlines()[0]
+    legacy = banner.startswith((b"ffmpeg version 6.", b"ffmpeg version 7."))
+    for ext, rate in [("wav", "48000"), ("mp4", "48000"), ("mp4", "16000")]:
+        src = root / f"tagged-{rate}.{ext}"
         video = ["-f", "lavfi", "-i", "testsrc2=s=96x64:r=5:d=5"] if ext == "mp4" else []
         run(ff, *video, "-f", "lavfi", "-i", "sine=r=48000:d=5", "-metadata", "title=Tagged", src)
         for i, flags in enumerate([mux + codec + strip, mux + strip, mux, codec, strip]):
-            args = ["-i", src, "-vn", "-ac", "1", "-ar", "16000" if video else "48000",
+            args = ["-i", src, "-vn", "-ac", "1", "-ar", rate,
                     "-c:a", "pcm_s16le", *flags]
-            ref = root / f"ref-{ext}-{i}.wav"
-            out = root / f"out-{ext}-{i}.wav"
+            ref = root / f"ref-{ext}-{rate}-{i}.wav"
+            out = root / f"out-{ext}-{rate}-{i}.wav"
             run(ff, *args, ref)
             log = run(sys.argv[1], *args, out)
             a, b = ref.read_bytes(), out.read_bytes()
-            if i >= 2:
+            if i >= 2 or (legacy and video and rate != "48000"):
                 assert b"ffmpeg does it" in log and a == b, log
                 continue
             assert b"done by smear" in log, log
