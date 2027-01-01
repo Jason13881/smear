@@ -423,7 +423,7 @@ priv fn merge(mut a: mp4.Movie, b: mp4.Movie) {
 
 /// Copies streams out of several MP4 and MOV files that play at the same time, such as a film and its new sound. Files with subtitles may be among them, and one Matroska file alone:
 /// with `texts` all subtitles become tracks of `mov_text`.
-pub fn copy_movies(mut c: Command, format: str, place: str, p: Pulse, texts: bool) -> Told needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, mp4.Blocks, net.Web } fails { Hand } {
+pub fn copy_movies(mut c: Command, format: str, place: str, p: Pulse, texts: bool) -> Told needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks, mp4.Blocks, net.Web } fails { Hand } {
     let (movies, inputs): (Vec<mp4.Movie>, Vec<mp4.Input>) = ([], [])
     if c.inputs.len() > 8 { fail hand("there are more than 8 inputs") }
     let scripts: Vec<Option<Titles>> = []

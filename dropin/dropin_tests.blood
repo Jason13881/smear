@@ -237,6 +237,9 @@ test "recognize rounding by the release banner across vector boundaries" {
 test "only older FFmpeg versions request a complete final AAC packet" {
     assert mux_timing(b"libavformat.so.60") == .Legacy
     assert mux_timing(b"av/bin/libavformat.61.dylib") == .Legacy
+    assert mux_timing(b"FFmpeg version 8.0.2-static") == .EightZero
+    assert mux_timing(b"%s version %s\x008.0\x00") == .EightZero
+    assert mux_timing(b"FFmpeg version 8.1\x00") == .Truncate
     assert mux_timing(b"FFmpeg version 6.1.1-static") == .Legacy
     assert mux_timing(b"libavformat.63.dylib") == .Truncate
     assert mux_timing(b"FFmpeg version 9.0.2") == .Truncate
