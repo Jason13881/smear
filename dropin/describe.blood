@@ -153,6 +153,15 @@ pub fn stream_tags_for(tags: Vec<(str, str)>, codec: str) -> Vec<(str, str)> {
     out
 }
 
+/// What is told of a copy without the metadata of the input: -map_metadata -1.
+fn Page.strip(mut p: Page) {
+    p.tags = [x.clone() for x in p.tags if x.0 == "encoder"]
+    for l in mut p.lines {
+        l.language = ""
+        l.tags = []
+    }
+}
+
 /// What a job writes before it begins to work.
 pub struct Speech {
     pub inputs: Vec<Page>

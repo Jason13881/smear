@@ -47,6 +47,7 @@ priv fn words() -> Vec<Word> { [
     Word { name: "t", shape: .Value },
     Word { name: "to", shape: .Value },
     Word { name: "map", shape: .Value, many: true },
+    Word { name: "map_metadata", shape: .Value },
     Word { name: "threads", shape: .Value },
     Word { name: "vn", shape: .Switch },
     Word { name: "an", shape: .Switch },
