@@ -396,7 +396,13 @@ fn stage_picture(path: str, data: [u8]) needs { std.sys.Fs } fails { std.sys.IoE
 /// One thread that makes files until there are no more pictures.
 priv fn print_orders(crew: Crew, queue: std.sync.Channel<Order>, s: Sheet, rotation: Rotation, to: Finish, folder: str, lead: u64, door: Option<Door>, turns: Vec<std.sync.Semaphore>, trouble: std.sync.Mutex<str>) needs { std.sys.Fs, std.tasks.Tasks, dropin.system.Kernel } {
     let r = try {
-        let press = Press.new(rotation.display(s), to)?
+        let shown = rotation.display(s)
+        let from = shown.clone()
+        if to.crop is .Some(box) {
+            from.w = box.w
+            from.h = box.h
+        }
+        let press = Press.new(from, to)?
         let turned = Vec<u8>.new()
         let (raw, out) = (std.bytes.Bytes.new(), std.bytes.Bytes.new())
         loop {
@@ -408,10 +414,12 @@ priv fn print_orders(crew: Crew, queue: std.sync.Channel<Order>, s: Sheet, rotat
             if fits { frame.write(mut raw) }
             crew.give_back(move frame)
             if !fits { fail hand("the pictures change their size") }
-            if rotation == .Upright { press.make(raw.view_of(), mut out)? } else {
-                rotation.apply(s, raw.view_of(), mut turned)?
-                press.make(turned, mut out)?
-            }
+            if rotation != .Upright { rotation.apply(s, raw.view_of(), mut turned)? }
+            let src = if rotation == .Upright { raw.view_of() } else { turned.view_of() }
+            if to.crop is .Some(box) {
+                let cut = crop_planes(shown, box, src)?
+                press.make(cut, mut out)?
+            } else { press.make(src, mut out)? }
             if door is .Some(x) {
                 let (mine, next) = (turn % TURNS, (turn + 1) % TURNS)
                 turns[mine].acquire(1)
