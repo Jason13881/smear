@@ -55,6 +55,10 @@ blood build dropin.tls.main --release -o build/smear-tls
 
 If the helper is unavailable, FFmpeg handles HTTPS inputs.
 
+## Windows
+
+See [smear on Windows](windows.md).
+
 ## Use a different executable name
 
 The archive installer supports `--link-ffmpeg` and `--link-ffprobe`. It
