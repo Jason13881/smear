@@ -1,18 +1,19 @@
 /// Geometry for still pictures. A crop can precede scaling.
 namespace dropin
 
-fn picture_filters(mut part: Part) -> (Filters, Option<Node>) fails { Hand } {
-    let .Some(s) = part.take_for("filter", "v") else { return (Filters {}, .None) }
+fn picture_filters(mut part: Part) -> (Filters, Option<Node>, Option<Tile>) fails { Hand } {
+    let .Some(s) = part.take_for("filter", "v") else { return (Filters {}, .None, .None) }
     if part.take_all("filter").len() != 1 { fail hand("more than one filter option for pictures") }
+    if s.contains(",tile=") { let (f, t) = sheet_filters(s)?; return (f, .None, t) }
     let (name, _) = split_at(s, "=")
-    if name != "crop" && name != "pad" && name != "hflip" && name != "transpose" { return (Filters.read(s)?, .None) }
+    if name != "crop" && name != "pad" && name != "hflip" && name != "transpose" { return (Filters.read(s)?, .None, .None) }
     if s.contains("'") || s.contains("==") || s.contains(":=") { fail hand("the picture filters '$s'") }
     let nodes = read_nodes(s)?
     if nodes.len() == 2 && name == "crop" && nodes[1].name == "scale" {
-        return (Filters.read(split_at(s, ",").1)?, .Some(nodes[0].clone()))
+        return (Filters.read(split_at(s, ",").1)?, .Some(nodes[0].clone()), .None)
     }
     if nodes.len() != 1 { fail hand("the picture filters '$s'") }
-    (Filters {}, .Some(nodes[0].clone()))
+    (Filters {}, .Some(nodes[0].clone()), .None)
 }
 
 /// Round to nearest, ties to even, then align to the chroma grid.

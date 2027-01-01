@@ -128,3 +128,21 @@ test "the film sets the matrix and range of a green stamp" {
     let bad = try s.paint_space()
     assert bad is .Err(_)
 }
+
+test "the encoder turns the coded planes before sizing the film" {
+    let s = Sheet { w: 64, h: 36, grain: .Planar, pixel: [4, 3] }
+    for r in [Rotation.Clock, Rotation.Counter, Rotation.Half] {
+        let c = r.chain(s)
+        let shown = r.display(s)
+        assert c.w == shown.w && c.h == shown.h && c.pixel == shown.pixel
+        let raw: Vec<u8> = Vec.zeroed_u8(s.bytes())
+        for i in 0..raw.len() { raw[i] = (i % 251).to_u8() }
+        let expected = Vec<u8>.new()
+        r.apply(s, raw, mut expected)?
+        let e = Easel.new(c, s.w, s.h)?
+        e.paint(c, s.w, s.h, mut raw)?
+        assert raw == expected
+        c.add(read_nodes("scale=-2:32")?)?
+        assert c.w == (if r == .Half { 56u64 } else { 18u64 }) && c.h == 32
+    }
+}

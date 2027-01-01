@@ -230,24 +230,37 @@ priv fn do_it(s: Setting, mut x: Ready, note: dropin.system.Note) -> str needs {
     what
 }
 
+/// Output options that belong to one muxer alone. ffmpeg accepts them on
+/// other outputs and ignores them there, because that muxer has no such option.
+priv fn unused_for_output(name: str, format: str) -> bool {
+    match name {
+        "movflags" => format != "mp4" && format != "mov" && format != "ipod",
+        "hls_time" | "hls_list_size" | "hls_playlist_type" | "hls_segment_filename" | "hls_segment_type" => format != "hls",
+        "start_number" => format != "hls" && format != "image2",
+        "update" => format != "image2",
+        "loop" => format != "gif" && format != "image2",
+        _ => false,
+    }
+}
+
 /// Which options a job for this format could use at all. What is not among them ends here, before any file is opened; [[Command.leftover]] asks once more at the end.
 priv fn check_early(mut c: Command, format: str) fails { Hand } {
     let movie = format == "mp4" || format == "mov" || format == "ipod"
     for g in c.trailing {
+        if unused_for_output(g.name, format) { continue }
         if g.faststart() && !movie { continue }
         if g.name == "vn" && "ipod opus wav flac mp3".split(" ").contains(format) { continue }
         if g.name == "c" && ((format == "ipod" && g.value == "copy") || (format == "opus" && g.value == "libopus")) { continue }
         fail hand("the option ${g.written} stands behind the last file")
     }
     // yt-dlp supplies +faststart to every muxer. Only MOV-family jobs
-    // should see it; keep the original argument bytes intact for handoff.
-    if !movie && format != "segment" {
-        for i in 0..c.outputs[0].given.len() {
-            if c.outputs[0].given[i].faststart() {
-                let _ = c.outputs[0].given.try_remove(i)
-                break
-            }
-        }
+    // should see it, and muxer options of other containers are ignored too;
+    // keep the original argument bytes intact for handoff.
+    let i = 0u64
+    while format != "segment" && i < c.outputs[0].given.len() {
+        if unused_for_output(c.outputs[0].given[i].name, format) {
+            let _ = c.outputs[0].given.try_remove(i)
+        } else { i += 1 }
     }
     let out = c.outputs[0]
     let copied = out.copies("v") && out.copies("a")
@@ -261,6 +274,7 @@ priv fn check_early(mut c: Command, format: str) fails { Hand } {
         "srt" | "webvtt" | "ass" => "f c map vn an dn"
         "gif" => "f c ss t to an sn dn loop filter"
         "rawvideo" | "yuv4mpegpipe" => "f c ss t to map an sn dn frames filter pix_fmt"
+        "wav" => "f c ss t to map vn sn dn ar ac b filter compression_level threads fflags flags map_metadata"
         "mp3" => "f c ss t to map vn sn dn ar ac b q filter threads"
         _ => if format == "opus" && out.copies("a") { "f c map vn sn dn movflags" } else { "f c ss t to map vn sn dn ar ac b filter compression_level threads" }
     }
@@ -421,5 +435,5 @@ pub fn work(mut c: Command, s: Setting, format: str, place: str, mut what: str, 
     if Script.of_format(format) is .Some(_) { return titles_job(mut c, w, format, place, mut what, pulse)? }
     if format == "image2" { return picture_job(mut c, w, place, mut what, mut batch, mut pulse)? }
     if c.outputs[0].has("an") { fail hand("there is no job for this here") }
-    sound_job(mut c, w, format, place, mut what, pulse)?
+    sound_job(mut c, w, format, place, mut what, mut pulse)?
 }

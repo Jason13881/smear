@@ -233,13 +233,14 @@ pub fn encode_job(mut c: Command, s: Setting, format: str, place: str, mut what:
     let picks = choose(mut c.outputs[0], [kinds.clone()])?
     let sounds: Vec<Stream> = [x for x in picks if kinds[x.number] == .Audio]
     if picks.len() != sounds.len() + 1 || picks[0].number != number || sounds.len() > 1 { fail hand("the output would get other streams than one picture and one sound") }
-    let film = Film.open(path, move movie, track, step, others)?
+    let turning: Turning = if kind == .Movie && r.known.ink == .H264 { .Encode } else { .Refuse }
+    let film = Film.open(path, move movie, track, step, others, turning)?
     if film.sheet.rare() || film.looks.fields { fail hand("pictures with more than 8 bits, 4:2:2 or fields are encoded") }
     if r.known.ink == .Vp9 {
         let tags = tags_of_movie(film.movie)
         if tags.odd != "" || !tags.list.is_empty() || film.looks.placed { fail hand("VP9 needs metadata or chroma positioning that cannot be preserved") }
     }
-    let chain = Chain.new(film.sheet.w, film.sheet.h, film.sheet.pixel)
+    let chain = film.rotation.chain(film.sheet)
     chain.full = film.sheet.full
     if nodes.len() == 1 && (nodes[0].name == "drawtext" || nodes[0].name == "subtitles") {
         if part.skip is .Some(_) || size is .Some(_) { fail hand("text with a cut or a resize") }
