@@ -30,7 +30,7 @@ pub struct Film {
 
 /// The headers of a film, and the number of its one track of pictures. The tables with the packets are not read yet.
 /// `told` says that a text about the input will be wanted.
-pub fn look_at_film(path: str, told: bool, r: Option<Request>) -> Opened needs { std.sys.Fs } fails { Hand } {
+pub fn look_at_film(path: str, told: bool, r: Option<Request>) -> Opened needs { std.sys.Env, std.sys.Fs } fails { Hand } {
     if container_of(path)? == .Matroska {
         let x = open_matroska(path, told, r)?
         let _ = Coded.of(x.movie.tracks[0].codec)?
