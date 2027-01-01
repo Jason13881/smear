@@ -27,6 +27,20 @@ The default policy prefers FFmpeg for some encodes, including MP3 and Opus.
 Encoder names select compatible options. Different encoders can produce
 different files and quality at the same settings.
 
+## Choose a video track
+
+For an MP4 or MOV with several video tracks, select one HEVC stream for
+raw video or PNG output. In a file with HEVC, AAC and HEVC in that order,
+`0:v:1` selects stream 2. The number counts all video codecs from zero.
+
+```sh
+SMEAR_SAY=1 smear -i dual.mp4 -map 0:v:0 -f rawvideo first.yuv
+SMEAR_SAY=1 smear -i dual.mov -map 0:v:1 -frames:v 1 -vf scale=384:-2 second.png
+```
+
+With several video tracks, the default choice, `-map 0:v`, multiple maps
+and selection of another codec still go to FFmpeg for these outputs.
+
 ## HTTPS on Linux
 
 The Linux archive includes `smear-tls`. For a source build, install the
