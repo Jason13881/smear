@@ -857,7 +857,7 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
             if paper == .Jpeg && q is .None { to.q = 0 }
             if c.leftover() is .Some(z) { fail hand("$z is not used for pictures here") }
             what = "film to ${usual}"
-            let film = Film.open(c.inputs[0].name, move movie, track, step, others, true)?
+            let film = Film.open(c.inputs[0].name, move movie, track, step, others, .Still)?
             let shown = film.rotation.display(film.sheet)
             if geometry is .Some(node) {
                 let box = still_crop(node, shown)?
