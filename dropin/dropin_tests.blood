@@ -350,7 +350,7 @@ test "every job that is asked for has a rule, and the wish of the user counts" {
         let usual = try ask(.Best, r.job)
         assert usual.is_ok() == (r.who == .Ours)
         let alone = try ask(.Standalone, r.job)
-        assert alone.is_ok() == (r.who == .Ours || r.job == "mp3 write" || r.job == "opus write" || r.job == "picture to webp")
+        assert alone.is_ok() == (r.who == .Ours || r.job == "mp3 write" || r.job == "opus write" || r.job == "picture to webp" || r.job.ends_with(": webp"))
     }
     let r = try ask(.Ours, "nosuch")
     assert r is .Err(_)
@@ -818,6 +818,30 @@ test "legacy Matroska moves video by one rounded AAC delay, not two" {
         legacy_matroska(mut video, mut audio)?
         assert video.blocks[0].time == shift && video.end == audio.end
         assert audio.blocks[0].time == 0 && audio.delay == 0 && audio.padding == 0
+    }
+}
+
+test "a picture of a film becomes a WebP file, full range or narrow" {
+    provide { std.tasks.PoolTasks } {
+        for full in [false, true] {
+            let s = Sheet { w: 4, h: 4, grain: .Planar, space: "bt470bg", full }
+            let p = Press.new(s, Finish { paper: .Webp, w: 4, h: 4, q: 75 })?
+            let out = std.bytes.Bytes.new()
+            p.make(Vec.filled(s.bytes(), 128u8), mut out)?
+            let good = try {
+                let f = webp.File.parse(out.view_of())?
+                f.w == 4 && f.h == 4 && !f.animated && f.pieces.len() == 1
+            } catch { _ => false }
+            assert good
+        }
+        // A lossless WebP file is written from a picture of a film too.
+        let s = Sheet { w: 4, h: 4, grain: .Planar, space: "bt470bg" }
+        let p = Press.new(s, Finish { paper: .Webp, w: 4, h: 4, lossless: true })?
+        let px = Vec.filled(s.bytes(), 128u8)
+        let out = std.bytes.Bytes.new()
+        p.make(px, mut out)?
+        let good = try { let f = webp.File.parse(out.view_of())?; f.w == 4 && f.h == 4 } catch { _ => false }
+        assert good
     }
 }
 
