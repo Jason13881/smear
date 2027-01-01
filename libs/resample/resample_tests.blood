@@ -337,6 +337,20 @@ test "wav: what is written can be read" {
     }
 }
 
+test "wav: a pipe has no final size or fact count and ends the header with data" {
+    for kind in [Kind.S16, Kind.S24, Kind.F32] {
+        let note = b"LIST\x04\x00\x00\x00INFO"
+        let head = pipe_header(format(kind, 1, 48000), note)
+        let n = head.len()
+        assert std.bytes.eq(head[..16], b"RIFF\xff\xff\xff\xffWAVEfmt ")
+        let after = 20 + std.bytes.load_u32_le(head, 16).to_u64()
+        assert std.bytes.eq(head[after..n - 8], note)
+        assert std.bytes.eq(head[n - 8..], b"data\xff\xff\xff\xff")
+    }
+    assert pipe_header(format(.S16, 1, 16000), []).len() == 44
+    assert pipe_header(format(.S16, 1, 96000), []).len() == 68
+}
+
 test "wav: more than 4 GB" {
     let f = format(.S16, 2, 48000)
     let frames: u64 = 3000000000

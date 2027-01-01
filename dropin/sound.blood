@@ -920,7 +920,9 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
         if opening != "" { std.sys.Stdio.write_err_bytes(opening) ?? () }
         return Told { format: "null", more: text, until: .Some(mp4.scale(frames, 1_000_000, g.rate) ?? 0), audio: frames * g.channels * depth / 8 }
     }
-    if clean { s.tags = Tags {} }
+    let pipe = format == "wav" && is_stdout(c.outputs[0].name)
+    let notes = if pipe && !clean { s.tags.for_wav() } else { [] }
+    if clean || pipe { s.tags = Tags {} }
     let frames = make_sound(s, change, g, place)?
     if clean {
         // Decoders can supply their own WAV header when no conversion
@@ -939,6 +941,16 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     let told = Told { format: format.clone(), until: .Some(mp4.scale(frames, 1_000_000, g.rate) ?? 0), audio: frames * g.channels * depth / 8 }
     let size = std.sys.Fs.stat(place) catch { _ => fail hand("the output cannot be written") }
     told.size = .Some(size.len)
+    if pipe {
+        // Validate the whole staged file before committing anything to stdout.
+        let w = Middle.of(place)?.wav
+        if w.frames != frames || w.f.frame() * frames != told.audio || w.data_at + told.audio > size.len {
+            fail hand("unexpected WAV data length")
+        }
+        let head = resample.pipe_header(w.f, notes)
+        told.size = .Some(head.len() + told.audio)
+        told.wave = .Some(WavePipe { head: move head, offset: w.data_at, codec: asked.clone() })
+    }
     // Bytes of the sound itself, without heads and tables.
     if coding == .Aac {
         let (m, _) = open_as_written(place)?

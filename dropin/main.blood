@@ -201,7 +201,7 @@ priv fn prepare(s: Setting, args: Vec<std.bytes.Bytes>, tls: bool, part: Option<
         Place { name: if aside { "-" } else { c.outputs[0].name.clone() }, temp: words[2].clone(), folder: words[3].clone(), room: words[4].clone() }
     } else if aside {
         // Only what can be written from its first byte to its last goes to standard output, and it goes there when all of it is right.
-        if format != "null" && format != "s16le" && format != "s24le" && format != "f32le" && format != "rawvideo" && format != "yuv4mpegpipe" && Script.of_format(format) is .None { fail hand("$format goes to standard output") }
+        if format != "null" && format != "wav" && format != "s16le" && format != "s24le" && format != "f32le" && format != "rawvideo" && format != "yuv4mpegpipe" && Script.of_format(format) is .None { fail hand("$format goes to standard output") }
         let folder = hidden_folder("out")?
         Place { name: "-", temp: "$folder/out", folder }
     } else { Place.of(c.outputs[0].name, m.over)? }
@@ -247,10 +247,11 @@ priv fn do_it(s: Setting, mut x: Ready, note: dropin.system.Note) -> str needs {
         if batch is .Some(b) { b.keep()? }
         if x.place.name == "-" {
             if x.format != "null" && !told.flowed {
+                if x.format == "wav" && told.wave is .None { fail hand("no WAV header for the pipe") }
                 note.write(POURED)
-                let code = pour_out(x.place.temp)?
+                let code = pour_out(x.place.temp, told)?
                 if code != 0 {
-                    if x.m.errors { std.sys.Stdio.write_err_bytes("${broken_words(x.format, code)}${if x.m.info { "Conversion failed!\n" } else { "" }}") ?? () }
+                    if x.m.errors { std.sys.Stdio.write_err_bytes("${broken_stream(x.format, code, told.wave)}${if x.m.info { "Conversion failed!\n" } else { "" }}") ?? () }
                     fail hand(" $code")
                 }
             }
