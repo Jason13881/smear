@@ -252,7 +252,7 @@ priv fn check_early(mut c: Command, format: str) fails { Hand } {
     let out = c.outputs[0]
     let copied = out.copies("v") && out.copies("a")
     let names = match format {
-        "mp4" | "mov" | "ipod" | "adts" => if copied || format == "adts" { "f c ss t to map vn an sn dn movflags bsf metadata" } else { "f c ss t to map vn an sn dn ar ac b q filter threads qp preset pix_fmt movflags crf g bf profile level tag s" }
+        "mp4" | "mov" | "ipod" | "adts" => if copied || format == "adts" { "f c ss t to map vn an sn dn movflags map_metadata bsf metadata" } else { "f c ss t to map vn an sn dn ar ac b q filter threads qp preset pix_fmt movflags crf g bf profile level tag s" }
         "webm" => if copied || c.inputs.len() > 1 { "f c map movflags" } else { "f c ss t to map an sn dn ar ac b q filter threads preset pix_fmt crf g profile level s" }
         "matroska" => "f c map movflags",
         "segment" => "f c segment_time"
@@ -351,8 +351,8 @@ pub fn work(mut c: Command, s: Setting, format: str, place: str, mut what: str, 
         if c.outputs[0].copies("v") && c.outputs[0].copies("a") {
             let _ = c.outputs[0].take_for("c", "v")
             let _ = c.outputs[0].take_for("c", "a")
-            if c.outputs[0].take("movflags", "") is .Some(f) {
-                if f != "faststart" && f != "+faststart" { fail hand("-movflags $f") }
+            let carry = Carry.take(mut c.outputs[0])?
+            if carry.faststart {
                 pulse.closing = "[$format @ 0x0] Starting second pass: moving the moov atom to the beginning of the file\n"
             }
             ask(w, "copy")?
@@ -361,6 +361,7 @@ pub fn work(mut c: Command, s: Setting, format: str, place: str, mut what: str, 
             // Without a word about them ffmpeg looks for an encoder of its own, and MP4 has none.
             let named = !bare || c.outputs[0].gives("c", "")
             if !bare && texts != "copy" {
+                carry.is_plain()?
                 if texts != "mov_text" { fail hand("the codec $texts for subtitles") }
                 ask(w, "subtitles")?
                 what = "copied with subtitles"
@@ -371,21 +372,24 @@ pub fn work(mut c: Command, s: Setting, format: str, place: str, mut what: str, 
                 return copy_movies(mut c, format, place, pulse, true)?
             }
             if c.inputs.len() != 1 || c.whole.has("ignore_unknown") {
+                carry.is_plain()?
                 what = "copied"
                 return copy_movies(mut c, format, place, pulse, false)?
             }
             if c.inputs.len() == 1 {
                 if c.inputs[0].has("f") {
+                    carry.is_plain()?
                     what = "joined"
                     return concat_job(mut c, format, place, pulse)?
                 }
                 let kind = container_of(c.inputs[0].name)?
+                if kind != .Movie { carry.is_plain()? }
                 what = "remuxed"
                 if kind == .Matroska { return matroska_job(mut c, format, place, pulse, false)? }
                 if kind == .Transport || kind == .Playlist { return transport_job(mut c, kind == .Playlist, format, place, pulse)? }
             }
             what = "copied"
-            return copy_movie(mut c, format, place, pulse, named)?
+            return copy_movie(mut c, format, place, pulse, named, carry)?
         }
     }
     if format == "adts" && c.outputs[0].copies("a") {
