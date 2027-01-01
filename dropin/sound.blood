@@ -667,6 +667,14 @@ fn mp3_rate(bits: u64, channels: u64) -> bool {
         bits == 192000 || bits == 224000 || bits == 256000 || bits == 320000
 }
 
+/// Settings checked against libmp3lame before enabling the default route.
+/// Other supported native settings remain opt-in (32 kHz and VBR qualities 1 to 9).
+fn mp3_native_by_default(rate: u64, quality: Option<u64>) -> bool {
+    if rate != 44100 && rate != 48000 { return false }
+    if quality is .Some(q) { return q == 0 }
+    true
+}
+
 /// MP3 accepts a fixed rate or a variable quality setting from 0 to 9.
 /// A mixture, a fractional quality or an option for a different stream stays with ffmpeg.
 fn mp3_quality(mut out: Part, bits: Option<str>) -> Option<u64> fails { Hand } {
@@ -900,7 +908,7 @@ priv fn judge(w: Wish, s: Source, c: Change, g: Goal) fails { Hand } {
             if g.quality is .None {
                 if !mp3_rate(g.bitrate, g.channels) { fail hand("MP3 with ${g.bitrate} bits per second") }
             }
-            ask(w, "mp3 write")?
+            ask(w, if mp3_native_by_default(g.rate, g.quality) { "mp3 write" } else { "mp3 write, other settings" })?
         }
         .Opus => ask(w, "opus write")?
         .Aac => {
