@@ -9,6 +9,7 @@ pub shareable extern service Kernel {
     fn umask(mask: u32) -> u32 = "umask"
     @target(os = "macos") fn attrs(path: std.ffi.CStr, @ptr wanted: [u32], @ptr mut out: [u32], size: u64, options: u32) -> i32 fails { std.os.Errno } = "getattrlist"
     @target(os = "macos") fn listxattr(path: std.ffi.CStr, @ptr mut out: [u8], size: u64, options: i32) -> i64 fails { std.os.Errno } = "listxattr"
+    @target(os = "linux") fn llistxattr(path: std.ffi.CStr, @ptr mut out: [u8], size: u64) -> i64 fails { std.os.Errno } = "llistxattr"
     @target(os = "linux") fn statx(folder: i32, path: std.ffi.CStr, flags: i32, want: u32, @ptr mut out: [u8]) -> i32 fails { std.os.Errno } = "statx"
     fn read(fd: i32, mut to: [u8]) -> i64 fails { std.os.Errno } = "read"
     fn write(fd: i32, from: [u8]) -> i64 fails { std.os.Errno } = "write"
@@ -123,7 +124,15 @@ pub fn is_mine(path: str, folder: str) -> bool needs { Kernel } {
                 return n == 0 || (n == 21 && std.bytes.eq(d[..21], b"com.apple.provenance\x00"))
             }
             // AT_FDCWD, AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS.
-            if std.os.target() is .Linux { let _ = Kernel.statx(-100, name, 0x100, 0x7FF, mut d)? } else { return false }
+            if std.os.target() is .Linux {
+                // Replacing a file would discard its labels and access list too. Only accept the label that SELinux gives every file.
+                let n = try { Kernel.llistxattr(name, mut d, 256)? } catch {
+                    // EOPNOTSUPP: this disk keeps no attributes.
+                    std.os.Errno { code } => if code == 95 { 0 } else { return false }
+                }
+                if n != 0 && !(n == 17 && std.bytes.eq(d[..17], b"security.selinux\x00")) { return false }
+                let _ = Kernel.statx(-100, name, 0x100, 0x7FF, mut d)?
+            } else { return false }
         } catch {
             std.os.Errno { .. } => return false
             std.Malformed { .. } => return false

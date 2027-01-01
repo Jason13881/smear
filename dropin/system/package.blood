@@ -2,5 +2,5 @@
 Package {
     name: "dropin.system"
     caps: [.Fs, .Stdio, .Env]
-    ffi: Ffi { symbols: ["execv", "isatty", "dup2", "lseek", "umask", "statx", "getattrlist", "listxattr", "chmod", "pipe", "read", "write", "pread", "pwrite", "waitpid", "kill", "sigprocmask", "sigwait", "signal", "smear_child", "prctl", "fork", "_exit", "close", "setsid", "usleep", "close_range", "geteuid", "getegid"] }
+    ffi: Ffi { symbols: ["execv", "isatty", "dup2", "lseek", "umask", "statx", "getattrlist", "listxattr", "llistxattr", "chmod", "pipe", "read", "write", "pread", "pwrite", "waitpid", "kill", "sigprocmask", "sigwait", "signal", "smear_child", "prctl", "fork", "_exit", "close", "setsid", "usleep", "close_range", "geteuid", "getegid"] }
 }
