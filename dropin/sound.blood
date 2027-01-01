@@ -678,7 +678,7 @@ fn mp3_quality(mut out: Part, bits: Option<str>) -> Option<u64> fails { Hand } {
 }
 
 /// Reads the options of a command that makes sound out of sound, and does it.
-pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str, p: Pulse) -> Told needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { Hand } {
+pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str, mut p: Pulse) -> Told needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { Hand } {
     if c.inputs.len() != 1 { fail hand("sound is made from one input only") }
     // Chapters go into MP3 and MP4, not into WAV, FLAC or raw samples.
     let path = c.inputs[0].name.clone()
@@ -815,6 +815,13 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     }
     if coding == .Flac { if c.outputs[0].take("compression_level", "") is .Some(v) { g.level = whole_of(v, "the level")? } }
     if g.level > 8 { fail hand("the level ${g.level} of FLAC") }
+    if format == "ipod" || format == "mp4" {
+        if c.outputs[0].take("movflags", "") is .Some(f) {
+            if f != "faststart" && f != "+faststart" { fail hand("-movflags $f") }
+            // The native writer already puts the moov box first.
+            p.closing = "[$format @ 0x0] Starting second pass: moving the moov atom to the beginning of the file\n"
+        }
+    }
     if c.leftover() is .Some(x) { fail hand("$x is not used for sound here") }
     if s.tags.odd != "" && coding != .Wav { fail hand("the input has ${s.tags.odd}") }
     // What a WAV file cannot hold is lost with ffmpeg too, but these it can.
