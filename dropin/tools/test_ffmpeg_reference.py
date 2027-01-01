@@ -71,5 +71,45 @@ class ReferenceTests(unittest.TestCase):
                 self.assertEqual(shutil.which(name, path=env["PATH"]), env[name.upper()])
 
 
+    @unittest.skipUnless(os.name == "posix", "uses executable shell fixtures")
+    def test_mac_benchmark_rejects_an_old_candidate_and_a_mixed_pair(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / "with spaces"
+            folder.mkdir()
+            for name in (*ref.TOOLS, "old"):
+                banner = "ffmpeg version 6.1" if name == "old" else f"{name} version {ref.VERSION}"
+                exe = folder / name
+                exe.write_text(f"#!/bin/sh\necho '{banner}'\n")
+                exe.chmod(0o755)
+            cmd = [sys.executable, ref.ROOT / "scripts" / "bench.py", "commands"]
+            env = dict(os.environ, HOME=temp, FFMPEG=str(folder / "ffmpeg"),
+                       FFPROBE=str(folder / "ffprobe"), FFMPEG_BREW=str(folder / "old"), B1="1sw")
+            base = subprocess.run(cmd, capture_output=True, text=True, env=env, check=True)
+            self.assertIn(str(folder / "ffmpeg"), base.stdout)
+            for values, tool in [({"B1": "1sw_brew"}, "ffmpeg"), ({"FFPROBE": env["FFMPEG_BREW"]}, "ffprobe")]:
+                wrong = subprocess.run(cmd, capture_output=True, text=True, env=dict(env, **values))
+                self.assertNotEqual(wrong.returncode, 0)
+                self.assertIn(f"expected {tool} {ref.VERSION}", wrong.stderr)
+
+    @unittest.skipUnless(os.name == "posix", "uses executable shell fixtures")
+    def test_probe_and_hevc_reject_a_wrong_release_before_reading_inputs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            old = Path(temp) / "ffmpeg"
+            old.write_text("#!/bin/sh\necho 'ffmpeg version 6.1'\n")
+            old.chmod(0o755)
+            env = dict(os.environ, FFMPEG=str(old))
+            for script, args in [
+                ("probe/tools/check_layout.py", ["missing"]),
+                ("probe/tools/time.py", ["missing", "1", "out"]),
+                ("libs/hevcenc/tools/bench.py", ["out", "points", "input", "--cases", "x265"]),
+                ("libs/hevcenc/tools/opponent.py", ["out", "input"]),
+            ]:
+                with self.subTest(script=script):
+                    result = subprocess.run([sys.executable, "-I", ref.ROOT / script, *args],
+                                            cwd=temp, env=env, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"expected ffmpeg {ref.VERSION}", result.stderr)
+                    self.assertFalse((Path(temp) / "out").exists())
+
 if __name__ == "__main__":
     unittest.main()

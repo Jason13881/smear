@@ -2,13 +2,15 @@
 An ffmpeg command counts as "of the same quality" for a case if its PSNR in quality.json is at most 0.1 dB below that of
 bbscale. Ratios are medians of ten runs divided by each other."""
 import collections, json, sys
-from commands import middle
+from commands import VERSION, middle
 
 D = sys.argv[1]
 Q = {(r["format"], r["clip"], tuple(r["b"]), r["filter"]): r["results"] for r in json.load(open(D + "/quality.json"))}
 USE = {r["clip"]: r["use"] for r in json.load(open(D + "/quality.json"))}
 cases = collections.defaultdict(dict)
 for r in json.load(open(D + "/speed.json")):
+    if r.get("ffmpeg_version") != VERSION:
+        sys.exit(f"Expected results for FFmpeg {VERSION}")
     cases[(r["table"], r["format"], r["clip"], tuple(r["a"]), tuple(r["b"]), r["filter"])][r["command"]] = r
 KIND = {"zscale": "zscale", "scale": "scale accurate"}
 
@@ -31,7 +33,7 @@ for (table, fmt, clip, a, b, name), c in cases.items():
     us = c["bbscale"]
     others = {k: r for k, r in c.items() if k != "bbscale" and "apart" not in k}
     same = {k: r for k, r in others.items() if q[KIND[k.split()[1]]]["psnr"] >= q["bbscale"]["psnr"] - 0.1}
-    usual = c.get("6.1 zscale threads 4 parts 1")
+    usual = c.get(f"{VERSION} zscale threads 4 parts 1")
     best = min(others, key=lambda k: t(others[k]))
     fair = min(same, key=lambda k: t(same[k])) if same else None
     rows.append(dict(table=table, format=fmt, clip=clip, job=f"{a[1]}p to {b[1]}p", filter=name, us=us, best=best, fair=fair, any=t(others[best]) / t(us), same=t(same[fair]) / t(us) if fair else None, usual=t(usual) / t(us) if usual else None, apart=min([t(r) for k, r in c.items() if "apart" in k], default=0) / t(us), c=c))
@@ -39,7 +41,7 @@ for (table, fmt, clip, a, b, name), c in cases.items():
 for table in ("four", "one", "pipe"):
     print(f"\n## {table}\n")
     sel = [r for r in rows if r["table"] == table and r["format"] == "yuv420p"]
-    print("| Job | Clips | Filter | bbscale, ms per frame | Same quality | Any quality |" + (" Parts in separate files | Single command of 6.1 |" if table == "four" else ""))
+    print("| Job | Clips | Filter | bbscale, ms per frame | Same quality | Any quality |" + (f" Parts in separate files | Single command of {VERSION} |" if table == "four" else ""))
     print("|---" * (8 if table == "four" else 6) + "|")
     for job in ("2160p to 1080p", "1080p to 720p", "1080p to 360p", "720p to 1080p"):
         for name in ("bilinear", "bicubic", "lanczos"):
@@ -50,11 +52,7 @@ for table in ("four", "one", "pipe"):
         s = [r for r in sel if pick(r)]
         x = [r["same"] for r in s if r["same"]]
         y = [r["any"] for r in s]
-        print(f"\n{what}: {len(s)} cases; same quality: median {med(x)}, {min(x):.2f} to {max(x):.2f}; any: median {med(y)}, {min(y):.2f} to {max(y):.2f}" + (f"; separate files {med([r['apart'] for r in s])}; single command of 6.1 {med([r['usual'] for r in s])}" if table == "four" else ""))
-
-# Programs start in 37 ms (ffmpeg 8.1), 71 ms (6.1) and 5 ms (bbscale), measured with one frame. Without that, as in a long job:
-long = [(t(r["c"][r["best"]]) - (0.037 if r["best"].startswith("8.1") else 0.071)) / (t(r["us"]) - 0.005) for r in rows if r["table"] == "four" and r["format"] == "yuv420p"]
-print(f"\nfour processors, any quality, without the time to start: median {med(long)}, {min(long):.2f} to {max(long):.2f}")
+        print(f"\n{what}: {len(s)} cases; same quality: median {med(x)}, {min(x):.2f} to {max(x):.2f}; any: median {med(y)}, {min(y):.2f} to {max(y):.2f}" + (f"; separate files {med([r['apart'] for r in s])}; single command of {VERSION} {med([r['usual'] for r in s])}" if table == "four" else ""))
 
 print("\n## other formats\n\n| Format | Filter | Same quality | Any quality |\n|---|---|---|---|")
 for r in rows:

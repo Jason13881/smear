@@ -10,16 +10,16 @@ tool, media, out, runs, clip, fmt, to = sys.argv[1:8]
 names = sys.argv[8:] or ["bilinear", "bicubic", "lanczos"]
 runs, a, b = int(runs), CLIPS[clip][3], tuple(int(x) for x in to.split("x"))
 frames = CLIPS[clip][4]
+ffmpeg_path()
 src = bring(f"{media}/{clip}.{fmt}")
 rows = json.load(open(out)) if os.path.exists(out) else []
 for name in names:
     todo = {"bbscale 4": bbscale(tool, 4, fmt, a, b, name, src)}
-    for v in BUILDS:
-        for kind in ("scale", "zscale", "quick"):
-            for threads, parts, apart in ((2, 1, False), (4, 1, False), (2, 2, False), (1, 3, False), (1, 4, False), (1, 4, True)):
-                if kind == "quick" and (threads, parts) != (1, 4):
-                    continue
-                todo[f"{v} {kind} threads {threads} parts {parts}{' apart' if apart else ''}"] = ffmpeg(v, kind, threads, parts, fmt, a, b, name, src, frames, apart=apart)
+    for kind in ("scale", "zscale", "quick"):
+        for threads, parts, apart in ((2, 1, False), (4, 1, False), (2, 2, False), (1, 3, False), (1, 4, False), (1, 4, True)):
+            if kind == "quick" and (threads, parts) != (1, 4):
+                continue
+            todo[f"{VERSION} {kind} threads {threads} parts {parts}{' apart' if apart else ''}"] = ffmpeg(kind, threads, parts, fmt, a, b, name, src, frames, apart=apart)
     got = {k: [] for k in todo}
     for i in range(runs + 1):
         for k, c in todo.items():

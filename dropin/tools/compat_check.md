@@ -24,13 +24,25 @@ The helper checks explicit paths first, then `FFMPEG` and `FFPROBE`, the
 local build, and finally `PATH`. It stops on a version mismatch. Use `run`
 for individual scripts that invoke `ffmpeg` or `ffprobe` by name. An optional
 VMAF run with `clip_quality.py` needs a 9.1 build with `--enable-libvmaf`.
+The standalone Mac scripts check the same release, including alternate
+`FF`, `X265`, `FFMPEG_BREW` and `FFMPEG_SVT` builds. Some specialized
+experiments require extra build options, such as VideoToolbox, OpenCL,
+SVT-AV1, or libzimg for `zscale`. Select a 9.1 build with those features.
+The probe layout check and the HEVC opponent search retain explicit
+`--reference` and `--old` options for historical compatibility checks.
+
+The optional NVIDIA kits need a separate static Linux build. Their
+[archive and SHA-256](../../libs/nvidia/ffmpeg-archive.sh) are pinned to
+a dated 9.1-series build. The CPU matrix uses the upstream release above.
+
 External codec libraries may differ between machines. Save each tool’s
 `-version` output alongside results.
 
 To change the release, verify the [upstream signature](https://ffmpeg.org/download.html#verify),
 edit `VERSION` and `SHA256` together in the helper, and update these instructions.
 Rerun the full comparison in a new directory. CI keys its cache on the build
-recipe. No job follows a release feed or a moving FFmpeg branch.
+recipe. Check the separate GPU archive when updating the release. No job
+follows a release feed or a moving FFmpeg branch.
 
 ## Run the conversion matrix
 

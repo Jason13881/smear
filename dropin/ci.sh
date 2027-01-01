@@ -33,6 +33,7 @@ python3 dropin/tools/cancel.py /tmp/smear
 python3 dropin/tools/ffmpeg_reference.py run sh -eu -c '
     python3 dropin/tools/ffmpeg_reference.py check
     python3 dropin/tools/test_compat_check.py
+    python3 probe/tools/check_layout.py /tmp/smear
     for test in input_report sequence packet_audio wav_stdout; do
         python3 "dropin/tools/$test.py" /tmp/smear
     done
