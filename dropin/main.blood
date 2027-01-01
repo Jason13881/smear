@@ -35,6 +35,9 @@ pub fn run(move given: Vec<std.bytes.Bytes>, tls: bool) -> u8 needs { std.sys.En
     // Informational queries answer locally when no ffmpeg is installed; with
     // ffmpeg present (or named) the established handoff stays untouched.
     if is_query(args) && answers_locally(s, find_other(s) is .Some(_)) && answer_query(args) { return 0 }
+    if s.wish != .Theirs && inspection(args) is .Some((name, show)) && std.sys.Env.var("FFREPORT") is .None {
+        return inspect_input(s, args, part, name, show)
+    }
     let r = try prepare(s, args, tls, part)
     match move r {
         .Ok(x) => if part is .Some(words) { finish(s, move x, dropin.system.Note.of(words[1])) } else { watch(s, args, move x) }
