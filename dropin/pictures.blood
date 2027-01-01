@@ -48,6 +48,7 @@ pub fn Sheet.bytes(s: Sheet) -> u64 { match s.grain { .Planar => if s.tall { 2 *
 /// What is done with every picture.
 pub struct Finish {
     pub crop: Option<Step> = .None
+    pub tile: Option<Tile> = .None
     pub paper: Paper
     /// The new size.
     pub w: u64
@@ -819,7 +820,7 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
     if maps.len() > 1 || (maps.len() == 1 && maps[0] != "0:v" && maps[0] != "0:v:0") { fail hand("-map ${maps[0]} for pictures") }
     let most: Option<u64> = if c.outputs[0].take_for("frames", "v") is .Some(n) { .Some(whole_of(n, "the number of pictures")?) } else { .None }
     if most == .Some(0) || (!many && (most ?? 1) != 1) { fail hand("several pictures go into one file") }
-    let (f, geometry) = picture_filters(mut c.outputs[0])?
+    let (f, geometry, tile) = picture_filters(mut c.outputs[0])?
     let q = c.outputs[0].take_for("q", "v")
     let part = Span.take(mut c.inputs[0], mut c.outputs[0])?
     let to = Finish { paper, w: 0, h: 0, filter: f.filter }
@@ -842,11 +843,17 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
         let grabbed = c.inputs[0].asks("f") == "x11grab"
         let kind: Container = if grabbed { .Other } else { container_of(c.inputs[0].name)? }
         if geometry is .Some(node) && (grabbed || many || paper != .Png || ((kind == .Movie || kind == .Matroska) && node.name != "crop")) { fail hand("the filter needs a supported input and a single PNG output") }
+        if tile is .Some(_) && ((kind != .Movie && kind != .Matroska) || paper == .Webp || many || most != .Some(1) ||
+            part.seek is .Some(_) || part.skip is .Some(_) || part.long is .Some(_) ||
+            (paper == .Jpeg && q is .None) || c.outputs[0].take_all("filter").len() != 1) {
+            fail hand("a sheet needs one whole film and one output picture with explicit JPEG quality")
+        }
         if kind == .Movie || kind == .Matroska {
             if paper == .Webp && many { fail hand("several pictures of a film become a WebP animation") }
             if !many && most is .None { fail hand("a whole film goes into one picture") }
             if paper == .Jpeg && q is .None && many { fail hand("the quality of many JPEG files follows from a bit rate") }
-            let Opened { movie, input, track, page: ready, number, step, others } = look_at_film(c.inputs[0].name, pulse.m.info, .Some(Request { w, job: if paper == .Png { "png" } else if paper == .Webp { if to.lossless { "webp lossless" } else { "webp" } } else { "jpeg" }, most }))?
+            let limit = if tile is .Some(t) { Option<u64>.Some(t.cols * t.rows) } else { most }
+            let Opened { movie, input, track, page: ready, number, step, others } = look_at_film(c.inputs[0].name, pulse.m.info, .Some(Request { w, job: if paper == .Png { "png" } else if paper == .Webp { if to.lossless { "webp lossless" } else { "webp" } } else { "jpeg" }, most: limit }))?
             if c.inputs[0].take("sseof", "") is .Some(value) {
                 if kind != .Movie || many || most != .Some(1) || f.rate is .Some(_) { fail hand("-sseof needs one picture from a movie") }
                 let page = page_of_film(c.inputs[0].name, movie, input.size)?
@@ -882,19 +889,38 @@ pub fn picture_job(mut c: Command, w: Wish, place: str, mut what: str, mut batch
                     } else if resized && shown.depth == 8 { to.rgb_chroma = .Some(.Centre) }
                 }
             }
-            let wanted = Wanted { from: (part.seek ?? 0) + (part.skip ?? 0), long: part.long, rate: f.rate, most }
+            let wanted = Wanted { from: (part.seek ?? 0) + (part.skip ?? 0), long: part.long, rate: f.rate, most: limit }
+            if tile is .Some(layout) {
+                let t = layout
+                if film.rotation != .Upright { fail hand("a contact sheet of a turned film") }
+                t.fit(film.sheet, to)?
+                to.tile = .Some(t)
+                if film.looks.fields { fail hand("an interlaced contact sheet") }
+            }
             film.check_part(part, mut wanted, false)?
             to.pixel = new_pixel(shown.pixel, shown.w, shown.h, x, y)
             if pulse.m.info {
                 let page = if ready is .Some(p) { p.clone() } else { page_of_film(c.inputs[0].name, film.movie, input.size)? }
                 let from = page.lines[number].clone()
                 let rate = if f.rate is .Some((a, z)) { Rate { n: a, per: z } } else { from.usual }
+                let report = shown.clone()
+                let (width, height) = (x, y)
+                if to.tile is .Some(t) {
+                    rate.per *= t.cols * t.rows
+                    width = t.w
+                    height = t.h
+                    report.w = t.w
+                    report.h = t.h
+                    from.across = to.pixel[0]
+                    from.down = to.pixel[1]
+                }
                 let codec = if paper == .Webp { "webp" } else { usual }
-                let output = picture_page(from, page.tags, shown, x, y, rate, codec, if paper == .Png { if shown.depth > 8 { "rgb48be" } else { "rgb24" } } else if paper == .Webp { "yuv420p" } else if shown.tall { "yuvj422p" } else { "yuvj420p" }, name)?
+                let output = picture_page(from, page.tags, report, width, height, rate, codec, if paper == .Png { if shown.depth > 8 { "rgb48be" } else { "rgb24" } } else if paper == .Webp { "yuv420p" } else if shown.tall { "yuvj422p" } else { "yuvj420p" }, name)?
                 let map: Vec<str> = [turned_line(0, number, from.codec, codec)]
                 pulse.opening = Speech { inputs: [move page], output: move output, map: move map }.text(pulse.m)
             }
             n = film.make(input, wanted, to, b.folder, "", .None, mut pulse)?
+            if to.tile is .Some(_) { n = 1 }
             if wanted.twice { told.twice = 1 }
             told.until = if f.rate is .Some((a, z)) { .Some(wanted.behind(n) * 1_000_000 * z / a) } else { .Some(wanted.behind(n) * 1_000_000 * (film.step ?? (1, 25)).0 / (film.step ?? (1, 25)).1) }
         } else {
