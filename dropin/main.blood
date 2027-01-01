@@ -333,7 +333,7 @@ priv fn check_early(mut c: Command, format: str) fails { Hand } {
         }
         // The screen has options of its own.
         let grabbed = format == "image2" && c.inputs.len() == 1 && p.asks("f") == "x11grab"
-        for g in p.given { if !before.contains(g.name) && !(sequence && (g.name == "framerate" || g.name == "r" || g.name == "start_number")) && !(grabbed && shot.contains(g.name)) { fail hand("the option ${g.written} for the input is not used here") } }
+        for g in p.given { if !before.contains(g.name) && !(sequence && (g.name == "framerate" || g.name == "r" || g.name == "start_number" || g.name == "pattern_type")) && !(grabbed && shot.contains(g.name)) { fail hand("the option ${g.written} for the input is not used here") } }
     }
     for g in out.given { if g.name == "ac" && g.value != "1" && g.value != "2" { fail hand("the output has ${g.value} channels") } }
 }
