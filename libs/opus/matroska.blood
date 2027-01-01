@@ -42,14 +42,15 @@ priv fn look_inside(fd: std.os.Fd, mut s: Source, mut l: Link) needs { std.sys.F
     }
 }
 
-pub fn read_matroska(fd: std.os.Fd) -> Source needs { std.sys.Fs } fails { std.sys.IoError, Bad } {
+pub fn read_matroska(fd: std.os.Fd, track: Option<u64> = .None) -> Source needs { std.sys.Fs } fails { std.sys.IoError, Bad } {
     let f = mkv.File.read(fd, .Storable) catch {
         mp4.Bad { why } => fail Bad { why }
         std.sys.IoError { path, kind } => fail std.sys.IoError { path, kind }
     }
-    let n: u64 = 0
-    while n < f.tracks.len() && f.tracks[n].codec != .Opus { n += 1 }
-    if n == f.tracks.len() { fail Bad { why: "no Opus track in this file" } }
+    // A mapped index counts all container streams, including video.
+    let n = track ?? 0
+    if track is .None { while n < f.tracks.len() && f.tracks[n].codec != .Opus { n += 1 } }
+    if n >= f.tracks.len() || f.tracks[n].codec != .Opus { fail Bad { why: "no Opus track in this file" } }
     let k = f.tracks[n]
     if k.closed != "" { fail Bad { why: "the Opus track cannot be read: ${k.closed}" } }
     let head = f.head.view_of()
