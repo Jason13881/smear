@@ -354,7 +354,8 @@ priv fn decode(s: Source, depth: u64, exact: bool, whole_end: bool, to: str) -> 
             .Opus => {
                 let args: Vec<str> = ["decode", s.path.clone(), "--format", form.clone(), "-o", to.clone()]
                 let track: Option<u64> = if s.packets is .Some(_) { .Some(s.track) } else { .None }
-                let told = answer_of("opus", opus.run(args, std.tasks.Tasks.width(), track))?
+                let first = if s.packets is .Some(p) { p.first } else { 0 }
+                let told = answer_of("opus", opus.run(args, std.tasks.Tasks.width(), track, first))?
                 if !told.contains("\"missing_samples\":0,\"bad_packets\":0,\"junk_bytes\":0}") { fail hand("${s.path} is damaged") }
                 if form == "f32" { 32 } else { depth }
             }
@@ -686,7 +687,8 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     let path = c.inputs[0].name.clone()
     let kind = if format == "wav" && !c.piped { container_of(path)? } else { Container.Other }
     let mapped_file = (kind == .Movie || kind == .Matroska) && c.outputs[0].has("map")
-    let s = if kind == .Matroska || kind == .Transport { packet_sound(mut c, kind, place, p.m.info)? }
+    let part = Span.take(mut c.inputs[0], mut c.outputs[0])?
+    let s = if kind == .Matroska || kind == .Transport { packet_sound(mut c, kind, place, p.m.info, part)? }
             else if mapped_file { read_sound(path, false, mut c.outputs[0])? }
             else { look_at_sound(path, format == "mp3" || format == "ipod" || format == "mp4" || format == "opus")? }
     // Which streams.
@@ -742,7 +744,6 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     if g.rate != s.rate && (g.rate < 8000 || g.rate > 192000 || s.rate < 8000) { fail hand("a sample rate of ${g.rate}") }
     if s.coding == .Aac && depth == 24 { fail hand("AAC to 24-bit PCM") }
     // The part and the changes.
-    let part = Span.take(mut c.inputs[0], mut c.outputs[0])?
     let ready: Option<Page> = .None
     if c.inputs[0].take("sseof", "") is .Some(value) {
         if s.coding != .Wav && s.coding != .Aac { fail hand("-sseof for ${s.coding.name()}") }
@@ -762,6 +763,30 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
     let count = if change.late { g.rate } else { s.rate }
     change.from = samples_of(from, count)
     if part.long is .Some(us) { change.long = .Some(samples_of(us, count)) }
+    if s.packets is .Some(p) && (from != 0 || part.long is .Some(_) || part.seek is .Some(_)) {
+        if part.seek is .Some(_) && part.skip is .Some(_) { fail hand("two sound seeks") }
+        if g.rate != s.rate && g.rate != 16000 { fail hand("resampling a packet cut to ${g.rate} Hz") }
+        if part.seek is .None && part.late && g.rate != s.rate { change.late = true }
+        let clock = if change.late { g.rate } else { s.rate }
+        change.from = samples_of(from - std.num.min(from, p.start), clock)
+        if part.long is .Some(us) {
+            let gap = p.start - std.num.min(from, p.start)
+            // With no explicit start, the input and output duration filters
+            // count late frames differently. A seek can also leave a partial
+            // Opus frame at the start of the output filter.
+            if gap >= us || (gap > 0 && part.skip is .None && (part.seek is .None || (part.late && gap > 1000))) {
+                fail hand("the audio begins after the seek")
+            }
+            if us % 1000 != 0 { fail hand("a fractional millisecond packet cut") }
+            let length = if part.seek is .Some(_) && part.late { us } else { us - gap }
+            change.long = .Some(samples_of(length, clock))
+        }
+        // A short input tail can leave the resampler with no output.
+        if !change.late && g.rate != s.rate &&
+           (change.from >= p.samples || std.num.min(p.samples - change.from, change.long ?? p.samples) < 96) {
+            fail hand("too few samples to resample a packet cut")
+        }
+    }
     if ready is .Some(page) {
         if change.long == .Some(0) || change.from >= samples_of(page.us ?? 0, count) { fail hand("-sseof leaves no samples") }
     }
