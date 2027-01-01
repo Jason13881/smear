@@ -23,7 +23,8 @@ fn rules() -> Vec<Rule> { [
     Rule { job: "flac write", who: .Ours, why: "lossless audio encoding" },
     Rule { job: "aac write", who: .Ours, why: "supported mono and stereo bitrate settings" },
     Rule { job: "aac write, other rates", who: .Theirs, why: "the requested bitrate or channel layout is outside the default AAC settings" },
-    Rule { job: "mp3 write", who: .Theirs, why: "the native MP3 encoder is opt-in when FFmpeg is available" },
+    Rule { job: "mp3 write", who: .Ours, why: "native MP3 encoding at 44.1 or 48 kHz with a constant bit rate or quality 0" },
+    Rule { job: "mp3 write, other settings", who: .Theirs, why: "this MP3 bit rate, quality or sample rate is outside the measured default settings" },
     Rule { job: "opus write", who: .Theirs, why: "the native Opus encoder is opt-in when FFmpeg is available" },
     // Changing sound.
     Rule { job: "sample rate", who: .Ours, why: "native sample rate conversion" },
@@ -105,7 +106,7 @@ fn rules() -> Vec<Rule> { [
 pub fn ask(w: Wish, job: str) fails { Hand } {
     for r in rules() {
         if r.job != job { continue }
-        if w == .Standalone && (job == "mp3 write" || job == "opus write" || job == "picture to webp" || job.ends_with(": webp")) { return }
+        if w == .Standalone && (job == "mp3 write" || job == "mp3 write, other settings" || job == "opus write" || job == "picture to webp" || job.ends_with(": webp")) { return }
         if r.who == .Theirs && w != .Ours { fail hand("$job is a job for ffmpeg: ${r.why}") }
         return
     }

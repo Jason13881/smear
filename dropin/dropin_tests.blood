@@ -221,6 +221,22 @@ test "MP3 quality is stream specific and independent of bitrate" {
     assert c.leftover() == .Some("-q:v")
 }
 
+test "the default MP3 encoder covers only the measured settings" {
+    for rate in [44100u64, 48000] {
+        assert mp3_native_by_default(rate, .None)
+        assert mp3_native_by_default(rate, .Some(0))
+        for q in 1..10u64 { assert !mp3_native_by_default(rate, .Some(q)) }
+    }
+    for rate in [8000u64, 22050, 32000] {
+        assert !mp3_native_by_default(rate, .None)
+        assert !mp3_native_by_default(rate, .Some(0))
+    }
+    assert (try ask(.Best, "mp3 write")).is_ok()
+    assert (try ask(.Best, "mp3 write, other settings")).is_err()
+    assert (try ask(.Ours, "mp3 write, other settings")).is_ok()
+    assert (try ask(.Standalone, "mp3 write, other settings")).is_ok()
+}
+
 test "recognize rounding by the release banner across vector boundaries" {
     assert mux_timing(b"9.1\x009.1.4\x009.1.6\x00") == .Truncate
     assert mux_timing(b"FFmpeg version 9.10\x00") == .Truncate
@@ -350,7 +366,7 @@ test "every job that is asked for has a rule, and the wish of the user counts" {
         let usual = try ask(.Best, r.job)
         assert usual.is_ok() == (r.who == .Ours)
         let alone = try ask(.Standalone, r.job)
-        assert alone.is_ok() == (r.who == .Ours || r.job == "mp3 write" || r.job == "opus write" || r.job == "picture to webp" || r.job.ends_with(": webp"))
+        assert alone.is_ok() == (r.who == .Ours || r.job == "mp3 write" || r.job == "mp3 write, other settings" || r.job == "opus write" || r.job == "picture to webp" || r.job.ends_with(": webp"))
     }
     let r = try ask(.Ours, "nosuch")
     assert r is .Err(_)
