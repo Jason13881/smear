@@ -33,6 +33,9 @@ pub fn run(move given: Vec<std.bytes.Bytes>, tls: bool) -> u8 needs { std.sys.En
     let args: Vec<std.bytes.Bytes> = []
     for a in move given { if a.view_of() == std.bytes.of_str(SAY).view_of() { s.say = true } else { args.push(move a) } }
     if tls && args.len() == 1 && args[0].view_of() == std.bytes.of_str(HELLO).view_of() { return 0 }
+    // Informational queries answer locally when no ffmpeg is installed; with
+    // ffmpeg present (or named) the established handoff stays untouched.
+    if is_query(args) && answers_locally(s, find_other(s) is .Some(_)) && answer_query(args) { return 0 }
     let r = try prepare(s, args, tls)
     match move r {
         .Ok(x) => watch(s, args, move x)
