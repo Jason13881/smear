@@ -1,4 +1,5 @@
 """Local and CI checks for reference selection. No network or FFmpeg required."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -50,6 +51,26 @@ class ReferenceTests(unittest.TestCase):
                 with patch.object(sys, "argv", args), self.assertRaisesRegex(SystemExit, "expected ffprobe"):
                     everyday_report.main()
             self.assertFalse(report.exists())
+
+    @unittest.skipUnless(os.name == "posix", "scaler measurements use POSIX resource accounting")
+    def test_scaler_reports_no_quality_match_and_rejects_stale_scores(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            cmd = [sys.executable, ref.ROOT / "libs/scale/bench/report.py", temp]
+            metadata = dict(ffmpeg_version=ref.VERSION, clip="clip", format="yuv420p",
+                            a=[1280, 720], b=[1920, 1080], filter="lanczos")
+            quality = dict(metadata, use="check", results={"bbscale": {"psnr": 45}, "scale accurate": {"psnr": 43}})
+            timings = [dict(metadata, command=name, frames=4, table="pipe", seconds=[0.1])
+                       for name in ("bbscale", f"{ref.VERSION} scale threads 4 parts 1")]
+            (folder / "speed.json").write_text(json.dumps(timings))
+            scores = folder / "quality.json"
+            scores.write_text(json.dumps([quality]))
+            report = subprocess.run(cmd, capture_output=True, text=True, check=True)
+            self.assertIn("same quality (no matches)", report.stdout)
+            scores.write_text(json.dumps([dict(quality, ffmpeg_version="older")]))
+            bad = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("Expected quality results", bad.stderr)
 
     @unittest.skipUnless(os.name == "posix", "uses executable shell fixtures")
     def test_subprocesses_and_environment_use_the_same_tools(self):

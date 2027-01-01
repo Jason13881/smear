@@ -4,6 +4,7 @@ reader that throws it away). The commands of ffmpeg are the fastest ones that op
 Results are added to OUT.json, in place of earlier ones for the same case. Nothing else may run at the same time."""
 import json, os, shlex, sys, time
 from commands import *
+from exact import frame_bytes
 from media import CLIPS
 
 tool, media, out, table, clip, fmt, to = sys.argv[1:8]

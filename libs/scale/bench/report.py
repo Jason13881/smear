@@ -5,12 +5,21 @@ import collections, json, sys
 from commands import VERSION, middle
 
 D = sys.argv[1]
-Q = {(r["format"], r["clip"], tuple(r["b"]), r["filter"]): r["results"] for r in json.load(open(D + "/quality.json"))}
-USE = {r["clip"]: r["use"] for r in json.load(open(D + "/quality.json"))}
+
+
+def read(name):
+    with open(D + "/" + name + ".json") as f:
+        data = json.load(f)
+    if any(row.get("ffmpeg_version") != VERSION for row in data):
+        sys.exit(f"Expected {name} results for FFmpeg {VERSION}")
+    return data
+
+
+quality = read("quality")
+Q = {(r["format"], r["clip"], tuple(r["b"]), r["filter"]): r["results"] for r in quality}
+USE = {r["clip"]: r["use"] for r in quality}
 cases = collections.defaultdict(dict)
-for r in json.load(open(D + "/speed.json")):
-    if r.get("ffmpeg_version") != VERSION:
-        sys.exit(f"Expected results for FFmpeg {VERSION}")
+for r in read("speed"):
     cases[(r["table"], r["format"], r["clip"], tuple(r["a"]), tuple(r["b"]), r["filter"])][r["command"]] = r
 KIND = {"zscale": "zscale", "scale": "scale accurate"}
 
@@ -27,9 +36,17 @@ def med(x):
     return f"{middle(x):.2f}" if x else "-"
 
 
+def summary(values):
+    if not values:
+        return "no matches"
+    return f"median {med(values)}, {min(values):.2f} to {max(values):.2f}"
+
+
 rows = []
 for (table, fmt, clip, a, b, name), c in cases.items():
     q = Q.get((fmt, clip, b, name))
+    if q is None:
+        sys.exit(f"Missing quality measurement for {fmt} {clip} {b} {name}")
     us = c["bbscale"]
     others = {k: r for k, r in c.items() if k != "bbscale" and "apart" not in k}
     same = {k: r for k, r in others.items() if q[KIND[k.split()[1]]]["psnr"] >= q["bbscale"]["psnr"] - 0.1}
@@ -50,9 +67,14 @@ for table in ("four", "one", "pipe"):
                 print(f"| {job} | {len(s)} | {name} | {middle([t(r['us']) / r['us']['frames'] for r in s]) * 1000:.2f} | {med([r['same'] for r in s if r['same']])} | {med([r['any'] for r in s])} |" + (f" {med([r['apart'] for r in s])} | {med([r['usual'] for r in s])} |" if table == "four" else ""))
     for what, pick in (("all", lambda r: True), ("tune", lambda r: USE[r["clip"]] == "tune"), ("check", lambda r: USE[r["clip"]] == "check"), ("lanczos", lambda r: r["filter"] == "lanczos")):
         s = [r for r in sel if pick(r)]
+        if not s:
+            continue
         x = [r["same"] for r in s if r["same"]]
         y = [r["any"] for r in s]
-        print(f"\n{what}: {len(s)} cases; same quality: median {med(x)}, {min(x):.2f} to {max(x):.2f}; any: median {med(y)}, {min(y):.2f} to {max(y):.2f}" + (f"; separate files {med([r['apart'] for r in s])}; single command of {VERSION} {med([r['usual'] for r in s])}" if table == "four" else ""))
+        count = "1 case" if len(s) == 1 else f"{len(s)} cases"
+        print(f"\n{what} · {count} · same quality ({summary(x)}) · any quality ({summary(y)})"
+              + (f" · separate files {med([r['apart'] for r in s])} · single command of {VERSION} {med([r['usual'] for r in s])}"
+                 if table == "four" else ""))
 
 print("\n## other formats\n\n| Format | Filter | Same quality | Any quality |\n|---|---|---|---|")
 for r in rows:

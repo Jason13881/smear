@@ -2,7 +2,6 @@
 import os, resource, shutil, subprocess, sys, threading, time
 from functools import lru_cache
 from pathlib import Path
-from exact import frame_bytes
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "dropin" / "tools"))
 from ffmpeg_reference import VERSION, pair
@@ -31,6 +30,7 @@ def ffmpeg(kind, threads, parts, fmt, a, b, name, src, frames, y4m=False, apart=
     """A list of commands that run at the same time. With several parts each makes some of the frames. They write to the right
     places of one file through standard output, which `once` opens for them, or with `apart` to files of their own, which
     is less than what was asked for. kind: scale (accurate), quick (scale without accurate_rnd) or zscale."""
+    from exact import frame_bytes
     r = []
     for i in range(parts):
         first, end = frames * i // parts, frames * (i + 1) // parts
