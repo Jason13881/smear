@@ -40,6 +40,14 @@ priv fn sequence_files(pattern: str, start: u64, out: str) -> Vec<str> needs { s
     }
     indices.sort()
     if indices.is_empty() || indices[0] >= start + 5 || indices[indices.len() - 1] - indices[0] + 1 != indices.len() { fail hand("the sequence is missing pictures") }
+    // On a case-insensitive volume a name that failed the byte comparison
+    // above may still open through the pattern. Do not lose either end.
+    let outside: Vec<u64> = [indices[indices.len() - 1] + 1]
+    for i in start..indices[0] { outside.push(i) }
+    for i in outside {
+        let .Some(path) = numbered(pattern, i) else { fail hand("the sequence is not numbered") }
+        if std.sys.Fs.exists(path) ?? true { fail hand("the sequence has other pictures") }
+    }
     let paths: Vec<str> = []
     for i in indices {
         let .Some(path) = numbered(pattern, i) else { fail hand("the sequence is not numbered") }
