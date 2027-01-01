@@ -11,6 +11,7 @@ pub shareable extern service Kernel {
     @target(os = "macos") fn listxattr(path: std.ffi.CStr, @ptr mut out: [u8], size: u64, options: i32) -> i64 fails { std.os.Errno } = "listxattr"
     @target(os = "linux") fn llistxattr(path: std.ffi.CStr, @ptr mut out: [u8], size: u64) -> i64 fails { std.os.Errno } = "llistxattr"
     @target(os = "linux") fn statx(folder: i32, path: std.ffi.CStr, flags: i32, want: u32, @ptr mut out: [u8]) -> i32 fails { std.os.Errno } = "statx"
+    fn fnmatch(pattern: std.ffi.CStr, name: std.ffi.CStr, flags: i32) -> i32 = "fnmatch"
     fn read(fd: i32, mut to: [u8]) -> i64 fails { std.os.Errno } = "read"
     fn write(fd: i32, from: [u8]) -> i64 fails { std.os.Errno } = "write"
     fn pread(fd: i32, mut to: [u8], at: i64) -> i64 fails { std.os.Errno } = "pread"
@@ -169,6 +170,22 @@ priv fn unix_is_mine(path: str, folder: str) -> bool needs { Kernel } {
         }
     }
     std.bytes.load_u32_le(d, 20) == Kernel.geteuid() && std.bytes.load_u32_le(d, 24) == Kernel.getegid()
+}
+
+/// Match one directory entry as in POSIX glob. The leading dot must be explicit.
+pub fn matches_leaf(pattern: str, name: str) -> bool needs { Kernel } {
+    if std.os.target() is .Windows { false } else { unix_matches_leaf(pattern, name) }
+}
+
+priv fn unix_matches_leaf(pattern: str, name: str) -> bool needs { Kernel } {
+    if name.starts_with(".") && !pattern.starts_with(".") { return false }
+    provide { std.mem.Arena } {
+        try {
+            let p = std.ffi.CStr.from_str(pattern)?
+            let n = std.ffi.CStr.from_str(name)?
+            Kernel.fnmatch(p, n, 0) == 0
+        } catch { std.Malformed { .. } => false }
+    }
 }
 
 /// Gives a new file the rights that files usually get: those of the mask of this process.
