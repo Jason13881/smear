@@ -960,3 +960,16 @@ test "ffmpeg informational queries are answered locally only without ffmpeg" {
     named.named = "/no/ffmpeg"
     assert !answers_locally(named, false)
 }
+
+test "only a single indexed picture map selects among several video tracks" {
+    assert picture_map([], true)? is .None
+    assert picture_map(["0:v"], true)? is .None
+    assert picture_map(["0:v:0"], true)? == .Some(0)
+    assert picture_map(["0:v:1"], true)? == .Some(1)
+    assert picture_map(["0:v:0"], false)? is .None
+    assert (try picture_map(["0:v:1"], false)).is_err()
+    assert (try picture_map(["0:v:0", "0:v:1"], true)).is_err()
+    for s in ["0:1", "0:a:0", "1:v:1", "0:v:", "0:v:1?", "0:v:1:0", "0:v:-1", "0:v:00"] {
+        assert (try picture_map([s.clone()], true)).is_err()
+    }
+}
