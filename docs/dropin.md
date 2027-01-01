@@ -23,7 +23,8 @@ standard output. `-smear_say` also enables routing diagnostics.
 | `SMEAR_FFMPEG=/path/to/ffmpeg` | Select a specific fallback executable. |
 | `SMEAR_FFPROBE=/path/to/ffprobe` | Select the fallback for [smear-probe](ffprobe.md). |
 
-The default policy prefers FFmpeg for some encodes, including MP3 and Opus.
+The default policy prefers FFmpeg for some encodes, including Opus and MP3
+settings outside the measured native range. See [MP3](mp3.md#default-route-in-smear).
 Encoder names select compatible options. Different encoders can produce
 different files and quality at the same settings.
 
