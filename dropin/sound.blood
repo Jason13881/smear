@@ -858,6 +858,7 @@ pub fn sound_job(mut c: Command, w: Wish, format: str, place: str, mut what: str
             let _ = make_sound(s, change, g, place)?
             silences_of(place, q, 0, .None)?
         }
+        if opening != "" { std.sys.Stdio.write_err_bytes(opening) ?? () }
         return Told { format: "null", more: text, until: .Some(mp4.scale(frames, 1_000_000, g.rate) ?? 0), audio: frames * g.channels * depth / 8 }
     }
     let frames = make_sound(s, change, g, place)?
