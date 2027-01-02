@@ -30,6 +30,7 @@ Workspace {
         "libs/hevc",
         "libs/hevc/cli",
         "libs/hevc/fuzz",
+        "libs/hevc/pairs",
         "libs/hevcenc",
         "libs/hls",
         "libs/jpeg",
