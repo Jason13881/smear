@@ -147,6 +147,61 @@ test "a separate read-only ELF segment is only a search hint" {
     assert elf_constants(d.view_of()).len() == 0
 }
 
+test "the constants of a Windows build tell its version" {
+    let d = std.bytes.Bytes.new()
+    d.push_bytes(b"MZ")
+    d.resize(64 + 24 + 16 + 2 * 40, 0)
+    d.put_u32_le(60, 64)
+    d.put_u32_be(64, 0x50450000)
+    d.put_u16_le(70, 2)
+    d.put_u16_le(84, 16)
+    let (code, constants): (u64, u64) = (64 + 24 + 16, 64 + 24 + 16 + 40)
+    for (h, name, at) in [(code, b".text\x00\x00\x00", 1024u64), (constants, b".rdata\x00\x00", 3_000_000)] {
+        for i in [0u64, 4] { d.put_u32_be(h + i, std.bytes.load_u32_be(name, i)) }
+        d.put_u32_le(h + 20, at.to_u32())
+    }
+    d.resize(3_000_000, 0)
+    let n = d.len()
+    for (version, want) in [("9.1", Layout.NineOne), ("9.1-full_build-www.gyan.dev", .NineOne), ("9.1-essentials_build-www.gyan.dev", .NineOne), ("9.1-other_build", .Selected), ("9.1-full_build-www.gyan.devel", .Selected), ("8.1", .Selected)] {
+        d.resize(n, 0)
+        d.push_bytes(b"stream_groups\x00mime_codec_string\x00seek_preroll\x00show_entries\x00show_streams\x00show_program_version\x00codec_name\x00")
+        d.push_str("FFmpeg version $version")
+        d.push_byte(0)
+        d.put_u32_le(constants + 16, (d.len() - n).to_u32())
+        assert std.bytes.eq(pe_constants(d.view_of()), d.view_of()[n..])
+        assert inspect(d.view_of(), .ReadLayout) == .Some(want)
+        // The same without the hint.
+        assert layout_of(d.view_of()) == want
+    }
+    let size = d.len()
+    d.push_bytes(b"smear-dropin-41c7a2")
+    d.put_u32_le(constants + 16, (d.len() - n).to_u32())
+    for purpose in [Lookup.ReadLayout, .Execute] { assert inspect(d.view_of(), purpose) is .None }
+    // With FFmpeg's libraries in it the rest is not searched.
+    d.resize(size, 0)
+    d.push_bytes(b"libavutil license: GPL version 3 or later\x00")
+    d.put_u32_le(constants + 16, (d.len() - n).to_u32())
+    d.push_bytes(b"smear-dropin-41c7a2")
+    assert inspect(d.view_of(), .ReadLayout) == .Some(.Selected)
+    assert inspect(d.view_of(), .Execute) == .Some(.Unknown)
+    // An entry of 9.x far from the others does not count: the names of ffprobe lie together.
+    d.resize(n, 0)
+    d.push_bytes(b"stream_groups\x00show_entries\x00show_streams\x00show_program_version\x00codec_name\x00")
+    d.resize(n + 1_500_000, 0)
+    d.push_bytes(b"mime_codec_string\x00seek_preroll\x00FFmpeg version 9.1\x00")
+    d.put_u32_le(constants + 16, (d.len() - n).to_u32())
+    assert inspect(d.view_of(), .ReadLayout) == .Some(.Selected)
+    // Places outside the file.
+    for at in [60u64, constants + 16, constants + 20] {
+        let old = std.bytes.load_u32_le(d, at)
+        d.put_u32_le(at, 0xFFFFFFFF)
+        assert pe_constants(d.view_of()).len() == 0
+        d.put_u32_le(at, old)
+    }
+    assert pe_constants(d.view_of()[..constants]).len() == 0
+    assert pe_constants(b"MZ").len() == 0
+}
+
 test "HEVC, turned pictures and uneven times in the 9.x layouts" {
     let hevc = Stream { codec: "hevc", tag: ['h', 'v', 'c', '1'], uneven: true, looks: Looks { samples: "yuv420p", level: 93 }, sides: [("Display Matrix", [Field { key: "rotation", value: "-90", number: true }])] }
     let r = Report { name: "x.mp4", format: "mov,mp4,m4a,3gp,3g2,mj2", format_long: "QuickTime / MOV", size: 7, streams: [move hevc] }
@@ -197,6 +252,11 @@ test "avoid falling back to a copy of smear or a shell wrapper around it" {
     assert own_program(b"#!/bin/sh\nexec smear-probe\n")
     assert own_program(b"\x7FELF\x00smear-dropin-41c7a2")
     assert !own_program(b"\x7FELF\x00#!smear")
+}
+
+test "the license in FFmpeg's libraries tells them from smear" {
+    for text in ["libavformat license: GPL version 3 or later\x00", "GPL version 2\x00libavutil license: LGPL version 2.1 or later\x00"] { assert has_libraries(text) }
+    for text in ["", "GPL version ", " license: GPL version ", " license: GPL version \x003", "GPL version 3", " license: LLGPL version 3", " license: LGPL version GPL version 3"] { assert !has_libraries(text) }
 }
 
 test "ffprobe 9.0 adds a stream group for shared selected entries only" {

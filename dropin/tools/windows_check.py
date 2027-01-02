@@ -151,6 +151,11 @@ try:
             r = run("-i", "nothing.xyz", program=program, env={"PATH": folders})
             check(f"{name}.exe of the folder one is in does not run for PATH={folders.replace(str(temp), 'folder')}", r.returncode == 127, (r.returncode, r.stderr))
         stray.unlink()
+    copy = root / "ffprobe.exe"
+    shutil.copy(SMEAR, copy)
+    r = run("-i", "nothing.xyz", program=str(probe), env={"SMEAR_FFPROBE": str(copy)})
+    check("a copy called ffprobe.exe is not taken for ffprobe", r.returncode == 127, (r.returncode, r.stderr))
+    copy.unlink()
     probe.unlink()
     copy = root / "ffmpeg.exe"
     shutil.copy(SMEAR, copy)

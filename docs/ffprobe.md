@@ -29,10 +29,10 @@ Custom builds can use a different layout even when the version matches.
 - With no ffprobe available, supported queries use the 6.1 layout.
   `SMEAR_USE=ours` selects that layout and skips detection. Linux builds
   with `libavformat.so.60` and a 6.1 banner use it too.
-- For recognized 9.0.x and 9.1 executables (Linux ELF or 64-bit macOS
-  Mach-O), smear can write stream and format reports using the matching
-  layout, including JSON, and selected packet timing fields for one video
-  stream.
+- For recognized 9.0.x and 9.1 executables (Linux ELF, 64-bit macOS
+  Mach-O or the gyan.dev builds of 9.1 for Windows), smear can write
+  stream and format reports using the matching layout, including JSON, and
+  selected packet timing fields for one video stream.
 - Other builds with recognizable ffprobe options and stream groups can
   answer a limited set of `-show_entries` queries. Examples include
   `format=duration` and `stream=codec_name,width,height` with the default

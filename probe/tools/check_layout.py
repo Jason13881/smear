@@ -83,7 +83,7 @@ def main():
     version = subprocess.check_output([ref, "-version"], env=clean, text=True).splitlines()[0]
     print(version)
     six = bool(re.match(r"ffprobe version 6\.1\b", version))
-    nine = bool(re.match(r"ffprobe version 9\.(?:0\.\d+|1(?:\.0)?) ", version))
+    nine = bool(re.match(r"ffprobe version 9\.(?:0\.\d+|1(?:\.0)?|1-(?:full|essentials)_build-www\.gyan\.dev) ", version))
     full = six or nine
 
     with tempfile.TemporaryDirectory() as work:
