@@ -279,6 +279,12 @@ test "ffprobe 9.0 adds a stream group for shared selected entries only" {
     assert !full.shared_stream
 }
 
+test "line ends on Windows" {
+    assert windows_lines(b"").is_empty()
+    assert windows_lines(b"a=1\n\nb") == b"a=1\r\n\r\nb"
+    assert windows_lines(b"\r\n\n") == b"\r\r\n\r\n"
+}
+
 test "seconds are rounded as printf does it" {
     assert six(0.0) == "0.000000"
     assert six(8.0) == "8.000000"

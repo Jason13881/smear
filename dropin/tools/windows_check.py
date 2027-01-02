@@ -156,6 +156,11 @@ try:
     r = run("-i", "nothing.xyz", program=str(probe), env={"SMEAR_FFPROBE": str(copy)})
     check("a copy called ffprobe.exe is not taken for ffprobe", r.returncode == 127, (r.returncode, r.stderr))
     copy.unlink()
+    for form in ("default", "csv", "json"):
+        words = ("-v", "error", "-show_entries", "format=duration", "-of", form, film)
+        r = run(*words, program=str(probe), env={"SMEAR_USE": "ours"})
+        t = run(*words, program=shutil.which("ffprobe"))
+        check(f"smear-probe ends its lines as ffprobe does, {form}", native(r) and r.stdout == t.stdout, (r.stdout, t.stdout))
     probe.unlink()
     copy = root / "ffmpeg.exe"
     shutil.copy(SMEAR, copy)
