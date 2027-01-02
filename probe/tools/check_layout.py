@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dropin" / "tools"))
+import android_media
 import ffmpeg_reference
 
 DURATION = "-show_entries format=duration -of csv=p=0"
@@ -165,18 +166,22 @@ def main():
                 check(name, query)
                 native += 1
 
-        # HEVC, turned or not.
+        # HEVC, turned or not, and films laid out as Android writes them.
         hevc = "-c:v libx265 -tag:v hvc1 -x265-params log-level=error"
         make("hevc.mp4", hevc)
         make("ten.mov", f"{hevc} -pix_fmt yuv420p10le -an")
         subprocess.run([gen, "-v", "error", "-nostdin", "-display_rotation", "90", "-i", "hevc.mp4", "-c", "copy", "-tag:v", "hvc1", "turned.mp4"],
                        env=clean, cwd=work, check=True, timeout=45)
-        for name in ["hevc.mp4", "ten.mov", "turned.mp4"]:
+        android_media.main(Path(work) / "android")
+        films = ["steady", "turned", "fast", "late", "slow_clock", "untagged"]
+        for name in ["hevc.mp4", "ten.mov", "turned.mp4", *(f"android/{x}.mp4" for x in films)]:
             for query in SELECTED + (FULL if full else ()):
                 check(name, query)
                 native += 1
         checks = [("high.mp4", "-count_frames -show_entries stream=nb_read_frames -of csv=p=0")]
+        # Names of another maker, values of a rare type and other samples go to ffprobe.
         make("wide.mp4", f"{hevc} -pix_fmt yuv422p10le")
+        checks += [(f"android/{x}.mp4", DURATION) for x in ("other_maker", "rare_value")]
         checks += [("wide.mp4", DURATION)] if not six else []
         make("sound.mp3", "-vn -ac 1")
         if six:

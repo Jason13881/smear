@@ -49,6 +49,15 @@ Chapters, other side data, fragmented files and packet or frame counting
 require ffprobe. MP3 duration also goes to ffprobe because estimates
 differ by release.
 
+### Films from phones
+
+smear reads what Android writes beside the tracks: the version of the
+system, the capture rate and the place of recording. Boxes that only the
+maker of a phone knows are passed over, as in ffprobe. `r_frame_rate` of
+pictures at uneven times is native where one usual rate clearly fits.
+Names and values of other systems, `loci`, mastering data of HDR films and
+Dolby Vision go to ffprobe.
+
 Use `SMEAR_SAY=1` to see which program answered. Set `SMEAR_FFPROBE` to
 point to a specific ffprobe executable. [Routing options](dropin.md#check-the-route)
 also apply to probing.

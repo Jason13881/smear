@@ -91,6 +91,8 @@ pub struct Report {
     pub bare: bool = false
     /// A cover moves the start of the whole by a rounding.
     pub vague_start: bool = false
+    /// ffprobe warns about something in the header.
+    pub warned: bool = false
     /// Why the chapters cannot be told, if there are such.
     pub odd_chapters: str = ""
     /// Of all streams, in the order in which ffprobe reads them.
