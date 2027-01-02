@@ -42,10 +42,12 @@ Custom builds can use a different layout even when the version matches.
 
 Outside the 6.1 layout, use `-v error` or quieter and the default, CSV or
 JSON writer. Native support is limited to ordinary local MP4 and MOV files
-with at most one fixed-rate progressive 8-bit 4:2:0 H.264 track and one
-mono or stereo AAC-LC track, or one AAC-LC track in M4A. Chapters, side
-data, fragmented files and packet or frame counting require ffprobe.
-MP3 duration also goes to ffprobe because estimates differ by release.
+with at most one progressive 4:2:0 video track and one mono or stereo
+AAC-LC track, or one AAC-LC track in M4A. The video can be 8-bit H.264 or
+8- and 10-bit HEVC, turned by its track header, and at uneven times.
+Chapters, other side data, fragmented files and packet or frame counting
+require ffprobe. MP3 duration also goes to ffprobe because estimates
+differ by release.
 
 Use `SMEAR_SAY=1` to see which program answered. Set `SMEAR_FFPROBE` to
 point to a specific ffprobe executable. [Routing options](dropin.md#check-the-route)
@@ -54,5 +56,6 @@ also apply to probing.
 To check your installation, run
 `python3 probe/tools/check_layout.py ./build/smear` or add
 `--reference /path/to/ffprobe`. The script generates temporary inputs
-with FFmpeg (libx264, AAC and libmp3lame), compares output byte for byte
-and checks the `SMEAR_SAY` marker for both native answers and handoffs.
+with FFmpeg (libx264, libx265, AAC and libmp3lame), compares output byte
+for byte and checks the `SMEAR_SAY` marker for both native answers and
+handoffs.

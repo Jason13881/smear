@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare MP4, MOV and M4A probe queries with a separate ffprobe.
 
-Use Python 3.10+ and ffmpeg with libx264, AAC and libmp3lame. Each check
+Use Python 3.10+ and ffmpeg with libx264, libx265, AAC and libmp3lame. Each check
 requires both byte-for-byte output and the expected SMEAR_SAY route.
 """
 
@@ -53,6 +53,9 @@ FULL = (
     "-show_entries stream_disposition=default,multilayer:stream_tags=vendor_id,language -of json",
     "-show_entries format_tags=major_brand,encoder -of json",
     "-select_streams v:0 -show_entries packet=pts_time,duration_time -of csv=p=0",
+    "-select_streams v:0 -show_entries stream_side_data=rotation -of default=nw=1:nk=1",
+    "-select_streams v:0 -show_entries stream=width,height:stream_side_data=rotation -of csv=p=0",
+    "-show_entries format_tags -of json",
 )
 
 
@@ -161,7 +164,20 @@ def main():
                     continue
                 check(name, query)
                 native += 1
+
+        # HEVC, turned or not.
+        hevc = "-c:v libx265 -tag:v hvc1 -x265-params log-level=error"
+        make("hevc.mp4", hevc)
+        make("ten.mov", f"{hevc} -pix_fmt yuv420p10le -an")
+        subprocess.run([gen, "-v", "error", "-nostdin", "-display_rotation", "90", "-i", "hevc.mp4", "-c", "copy", "-tag:v", "hvc1", "turned.mp4"],
+                       env=clean, cwd=work, check=True, timeout=45)
+        for name in ["hevc.mp4", "ten.mov", "turned.mp4"]:
+            for query in SELECTED + (FULL if full else ()):
+                check(name, query)
+                native += 1
         checks = [("high.mp4", "-count_frames -show_entries stream=nb_read_frames -of csv=p=0")]
+        make("wide.mp4", f"{hevc} -pix_fmt yuv422p10le")
+        checks += [("wide.mp4", DURATION)] if not six else []
         make("sound.mp3", "-vn -ac 1")
         if six:
             check("sound.mp3", DURATION)
